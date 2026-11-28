@@ -1,4 +1,4 @@
-enum UserType { patient, doctor }
+enum UserType { patient, doctor, admin }
 enum BookingStatus { pending, confirmed, completed, cancelled, noShow, refunded }
 enum PaymentStatus { paid, pending, refunded, failed }
 enum LoadingStatusEnum { initial, loading, success }

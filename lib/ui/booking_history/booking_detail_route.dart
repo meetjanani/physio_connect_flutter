@@ -6,6 +6,7 @@ import '../../model/user_model_supabase.dart';
 import '../../route/route_module.dart';
 import '../../supabase/supabase_controller.dart';
 import '../../utils/common_appbar.dart';
+import '../../utils/constants.dart';
 import 'booking_detail_screen.dart';
 
 /// Entry point for `/booking-detail?id=<bookingId>`.
@@ -13,7 +14,7 @@ import 'booking_detail_screen.dart';
 /// In-app navigation passes the booking as an argument and it is shown right
 /// away. On the website the page can also be opened from the URL alone
 /// (refresh, bookmark, shared link): the booking is then loaded by id, and
-/// only shown to its patient or doctor.
+/// only shown to its patient, its doctor or an admin.
 class BookingDetailRoute extends StatefulWidget {
   const BookingDetailRoute({super.key});
 
@@ -49,7 +50,9 @@ class _BookingDetailRouteState extends State<BookingDetailRoute> {
       final myId = me?.id ?? 0;
       final allowed = booking != null &&
           myId > 0 &&
-          (booking.userId == myId || booking.doctorId == myId);
+          (booking.userId == myId ||
+              booking.doctorId == myId ||
+              isAdminTypeUser(me));
       if (!mounted) return;
       setState(() {
         _booking = allowed ? booking : null;

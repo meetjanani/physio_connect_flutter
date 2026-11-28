@@ -80,9 +80,15 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
-                                      isDoctorTypeUser(
+                                      isAdminTypeUser(
                                             controller.userModelSupabase.value,
                                           )
+                                          ? "Admin Profile"
+                                          : isDoctorTypeUser(
+                                              controller
+                                                  .userModelSupabase
+                                                  .value,
+                                            )
                                           ? "Doctor Profile"
                                           : "Patient Profile",
                                       style: Theme.of(context)
@@ -196,7 +202,13 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                       ),
                                       decoration: BoxDecoration(
                                         color:
-                                            isDoctorTypeUser(
+                                            isAdminTypeUser(
+                                              controller
+                                                  .userModelSupabase
+                                                  .value,
+                                            )
+                                            ? AppColors.therapyPurpleLight
+                                            : isDoctorTypeUser(
                                               controller
                                                   .userModelSupabase
                                                   .value,
@@ -206,16 +218,28 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                         borderRadius: BorderRadius.circular(30),
                                       ),
                                       child: Text(
-                                        (controller
-                                                    .userModelSupabase
-                                                    .value
-                                                    ?.userType ??
-                                                '') +
+                                        (isAdminTypeUser(
+                                                  controller
+                                                      .userModelSupabase
+                                                      .value,
+                                                )
+                                                ? 'Admin'
+                                                : (controller
+                                                          .userModelSupabase
+                                                          .value
+                                                          ?.userType ??
+                                                      '')) +
                                             '~' +
                                             '${controller.userModelSupabase.value?.id.toString() ?? ''}',
                                         style: TextStyle(
                                           color:
-                                              isDoctorTypeUser(
+                                              isAdminTypeUser(
+                                                controller
+                                                    .userModelSupabase
+                                                    .value,
+                                              )
+                                              ? AppColors.therapyPurpleDark
+                                              : isDoctorTypeUser(
                                                 controller
                                                     .userModelSupabase
                                                     .value,

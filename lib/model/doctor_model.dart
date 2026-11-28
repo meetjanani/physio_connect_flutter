@@ -27,6 +27,11 @@ class DoctorModel {
   String? timeSlotId = '0';
   int? userId = 0;
 
+  /// Admin-only columns. Patient-facing queries (`doctorPublicColumns`) do
+  /// not select them, so they stay null there.
+  bool? isActive;
+  String? razorpayOnboardedAt;
+
   DoctorModel({
     required this.id,
     required this.name,
@@ -39,6 +44,8 @@ class DoctorModel {
     required this.razorpayAccountStatus,
     required this.percentageSplit,
     required this.userId,
+    this.isActive,
+    this.razorpayOnboardedAt,
   });
 
   static List<DoctorModel> fromJsonList(List<dynamic> dataList) {

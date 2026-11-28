@@ -19,6 +19,8 @@ DoctorModel _$DoctorModelFromJson(Map<String, dynamic> json) =>
         razorpayAccountStatus: json['razorpayAccountStatus'] as String?,
         percentageSplit: (json['percentageSplit'] as num?)?.toInt(),
         userId: (json['userId'] as num?)?.toInt(),
+        isActive: json['isActive'] as bool?,
+        razorpayOnboardedAt: json['razorpayOnboardedAt'] as String?,
       )
       ..sessionTypeId = _sessionTypeIdFromJson(json['sessionTypeId'])
       ..timeSlotId = _timeSlotIdFromJson(json['timeSlotId']);
@@ -38,4 +40,6 @@ Map<String, dynamic> _$DoctorModelToJson(DoctorModel instance) =>
       'sessionTypeId': instance.sessionTypeId,
       'timeSlotId': instance.timeSlotId,
       'userId': instance.userId,
+      'isActive': instance.isActive,
+      'razorpayOnboardedAt': instance.razorpayOnboardedAt,
     };

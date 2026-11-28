@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:physio_connect/ui/dashboard/dashboard_controller.dart';
 import 'package:physio_connect/ui/dashboard/dashboard_screen.dart';
-import 'package:physio_connect/ui/dashboard/doctor_dashboard_screen.dart';
 import 'package:physio_connect/ui/help/help_support_screen.dart';
 import 'package:physio_connect/utils/theme/app_colors.dart';
 import '../../model/user_model_supabase.dart';
+import '../../route/route_guards.dart';
+import '../admin/admin_dashboard_screen.dart';
+import '../admin/admin_doctor_commission_screen.dart';
 import '../../utils/constants.dart';
 import '../booking_history/booking_history_screen.dart';
 import '../profile/profile_about_us_screen.dart';
@@ -23,7 +25,7 @@ class _DashboardBottomNavigationScreenState
   final DashboardController controller = DashboardController.to;
 
   List<Widget> _buildScreens = [];
-  bool _isDoctor = false;
+  bool _isAdmin = false;
   bool _ready = false;
 
   @override
@@ -32,7 +34,8 @@ class _DashboardBottomNavigationScreenState
     UserModelSupabase.getFromSecureStorage().then((value) {
       setState(() {
         controller.userModelSupabase = value;
-        _isDoctor = isDoctorTypeUser(value);
+        _isAdmin = isAdminTypeUser(value);
+        AdminGuard.markAdminSession(_isAdmin);
         _initializeScreens();
         _ready = true;
       });
@@ -42,6 +45,15 @@ class _DashboardBottomNavigationScreenState
   // GeneratePrescriptionScreen // Make it on_Demand from doctor side, and only show if doctor is allowed to generate prescription.
   // DoctorEarningsScreen // Make it on_Demand from doctor side, and only show if doctor is allowed to generate prescription.
   void _initializeScreens() {
+    if (_isAdmin) {
+      _buildScreens = [
+        const AdminDashboardScreen(),
+        const AdminDoctorCommissionScreen(),
+        BookingHistoryScreen(),
+        ProfileAboutUsScreen(),
+      ];
+      return;
+    }
     _buildScreens = [
       DashboardScreen(),
       BookingHistoryScreen(),
@@ -62,9 +74,34 @@ class _DashboardBottomNavigationScreenState
     });
   }
 
+  List<BottomNavigationBarItem> _adminItems() {
+    return const [
+      BottomNavigationBarItem(
+        icon: Icon(Icons.dashboard_outlined),
+        activeIcon: Icon(Icons.dashboard),
+        label: 'Overview',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.account_balance_wallet_outlined),
+        activeIcon: Icon(Icons.account_balance_wallet),
+        label: 'Commissions',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.history),
+        activeIcon: Icon(Icons.history),
+        label: 'Bookings',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.person_outline),
+        activeIcon: Icon(Icons.person),
+        label: 'Profile',
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final items = [
+    final items = _isAdmin ? _adminItems() : [
       BottomNavigationBarItem(
         icon: Icon(Icons.home_outlined),
         activeIcon: Icon(Icons.home),

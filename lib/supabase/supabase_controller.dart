@@ -17,7 +17,7 @@ import '../model/refund_response_model.dart';
 import '../model/session_type_model.dart';
 import '../model/user_model_supabase.dart';
 import '../model/verify_razorpay_payment_order_model.dart';
-import '../route/route_module.dart';
+import 'admin_supabase_controller.dart';
 import '../utils/database_schema.dart';
 import '../utils/secure_storage/notification_service.dart';
 
@@ -73,12 +73,24 @@ class SupabaseController {
     return BookingsModel.fromJsonList(response);
   }
 
+  /// [isAdmin] lists bookings of every doctor (or only [filterDoctorUserId],
+  /// which is `doctor.userId`); the admin query lives in
+  /// [AdminSupabaseController.getBookingsForAdmin].
   Future<List<BookingsModel>> getFilteredBookings(
     int userId,
     DateTime from,
     DateTime to,
-    bool isDoctor,
-  ) async {
+    bool isDoctor, {
+    bool isAdmin = false,
+    int? filterDoctorUserId,
+  }) async {
+    if (isAdmin) {
+      return AdminSupabaseController.to.getBookingsForAdmin(
+        from: from,
+        to: to,
+        doctorUserId: filterDoctorUserId,
+      );
+    }
     final String fromDate = from.toIso8601String().split('T')[0];
     final String toDate = to.toIso8601String().split('T')[0];
     var response;
