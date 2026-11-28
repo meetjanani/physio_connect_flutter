@@ -3,9 +3,13 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../model/bookings_model.dart';
+import '../../route/route_module.dart';
+import '../../supabase/admin_supabase_controller.dart';
 import '../../utils/theme/app_colors.dart';
 import '../../utils/theme/app_spacing.dart';
 import '../../utils/view_extension.dart';
+import '../booking_history/booking_history_controller.dart';
 import 'admin_controller.dart';
 
 /// Small building blocks shared by the admin Overview and Commissions tabs.
@@ -394,4 +398,201 @@ class AdminOnlyNotice extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Opens the shared booking detail page for [booking] from any admin list.
+void openAdminBookingDetail(BookingsModel booking) {
+  if (!Get.isRegistered<BookingHistoryController>()) {
+    Get.put(BookingHistoryController());
+  }
+  Get.find<BookingHistoryController>().selectedAppointment.value = booking;
+  Get.toNamed(AppPage.bookingDetailFor(booking.id), arguments: booking);
+}
+
+/// "28 Nov 2026 · 10:00 AM" for a booking, tolerant of bad data.
+String adminBookingWhen(BookingsModel booking) {
+  final day = AdminSupabaseController.bookingDay(booking);
+  final parsed = DateTime.tryParse(day);
+  final dateText = parsed == null
+      ? booking.bookingDate
+      : DateFormat('dd MMM yyyy').format(parsed);
+  final time = booking.safeTimeslot().time.trim();
+  return time.isEmpty ? dateText : '$dateText · $time';
+}
+
+/// Compact row for admin action queues: booking facts plus one action.
+class AdminBookingActionTile extends StatelessWidget {
+  const AdminBookingActionTile({
+    super.key,
+    required this.booking,
+    this.subtitle,
+    this.actionLabel,
+    this.actionIcon,
+    this.onAction,
+    this.busy = false,
+    this.bookingCount = 1,
+  });
+
+  final BookingsModel booking;
+  final String? subtitle;
+  final String? actionLabel;
+  final IconData? actionIcon;
+  final VoidCallback? onAction;
+  final bool busy;
+
+  /// Sessions handled together with this one (bulk order / transfer).
+  final int bookingCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final doctorName = (booking.safeDoctor().name ?? '').trim();
+    final patientName = (booking.safePatient().name ?? '').trim();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: adminCardDecoration(),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+        onTap: () => openAdminBookingDetail(booking),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '#${booking.id} · ${adminBookingWhen(booking)}',
+                      style: GoogleFonts.inter(
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.medicalBlueDark,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '₹${booking.price}',
+                    style: GoogleFonts.inter(
+                      textStyle: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${doctorName.isEmpty ? 'Doctor #${booking.doctorId}' : doctorName}'
+                ' → ${patientName.isEmpty ? 'Patient #${booking.userId}' : patientName}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  textStyle: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle ??
+                    'Status: ${booking.bookingStatus} · Payment: ${booking.paymentStatus}',
+                style: GoogleFonts.inter(
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+              if (bookingCount > 1) ...[
+                const SizedBox(height: 4),
+                adminBadge(
+                  '$bookingCount sessions together',
+                  AppColors.therapyPurpleDark,
+                ),
+              ],
+              if (actionLabel != null) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: ElevatedButton.icon(
+                    onPressed: busy ? null : onAction,
+                    icon: busy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(actionIcon ?? Icons.play_arrow, size: 18),
+                    label: Text(actionLabel!),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.medicalBlue,
+                      foregroundColor: AppColors.textOnDark,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Centered message for an empty or failed admin list.
+Widget adminEmptyMessage(String message, {IconData icon = Icons.inbox}) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+    child: Column(
+      children: [
+        Icon(icon, size: 48, color: AppColors.medicalBlueLight),
+        const SizedBox(height: 12),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+            textStyle: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Yes / no confirmation. Returns true only when confirmed.
+Future<bool> adminConfirm({
+  required String title,
+  required String message,
+  required String confirmLabel,
+  Color confirmColor = AppColors.medicalBlue,
+}) async {
+  final result = await Get.dialog<bool>(
+    AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Get.back(result: false),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: () => Get.back(result: true),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: confirmColor,
+            foregroundColor: AppColors.textOnDark,
+          ),
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return result == true;
 }

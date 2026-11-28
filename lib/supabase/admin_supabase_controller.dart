@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../model/bookings_model.dart';
 import '../model/doctor_model.dart';
+import '../model/user_model_supabase.dart';
 import '../utils/constants.dart';
 import '../utils/database_schema.dart';
 
@@ -460,5 +461,316 @@ class AdminSupabaseController {
       buffer.writeln(row.map(_csvCell).join(','));
     }
     return buffer.toString();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 2: Ops queue
+  // ---------------------------------------------------------------------------
+
+  /// Bookings with a Razorpay order whose payment is still `created` /
+  /// `pending`, for sessions from [days] days ago onwards.
+  Future<List<BookingsModel>> getStuckPaymentBookings({int days = 30}) async {
+    final fromDate = dbDate(DateTime.now().subtract(Duration(days: days)));
+    final response = await supabaseClient
+        .from(DatabaseSchema.bookingsTable)
+        .select('*')
+        .inFilter(DatabaseSchema.bookingsPaymentStatus, ['created', 'pending'])
+        .not(DatabaseSchema.bookingsOrderId, 'is', null)
+        .gte(DatabaseSchema.bookingsDate, fromDate)
+        .order(DatabaseSchema.bookingsDate, ascending: false)
+        .limit(300);
+    final List<BookingsModel> result = [];
+    for (final booking in BookingsModel.fromJsonList(response)) {
+      if ((booking.orderId ?? '').trim().isEmpty) continue;
+      if (isRefunded(booking) || isCancelledStatus(booking)) continue;
+      result.add(booking);
+    }
+    return result;
+  }
+
+  /// Paid, upcoming online sessions without a Meet link.
+  Future<List<BookingsModel>> getBookingsMissingMeetLink() async {
+    final response = await supabaseClient
+        .from(DatabaseSchema.bookingsTable)
+        .select('*')
+        .eq(DatabaseSchema.bookingsPaymentStatus, 'paid')
+        .gte(DatabaseSchema.bookingsDate, dbDate(DateTime.now()))
+        .order(DatabaseSchema.bookingsDate, ascending: true)
+        .limit(500);
+    final List<BookingsModel> result = [];
+    for (final booking in BookingsModel.fromJsonList(response)) {
+      if (!booking.isOnlineSession) continue;
+      if ((booking.meetingUrl ?? '').trim().isNotEmpty) continue;
+      if (isRefunded(booking) || !isActiveBooking(booking)) continue;
+      result.add(booking);
+    }
+    return result;
+  }
+
+  /// Completed, paid bookings whose Razorpay Route transfer is still held.
+  Future<List<BookingsModel>> getHeldTransferBookings() async {
+    final response = await supabaseClient
+        .from(DatabaseSchema.bookingsTable)
+        .select('*')
+        .eq(DatabaseSchema.bookingsStatus, 'completed')
+        .eq(DatabaseSchema.bookingsPaymentStatus, 'paid')
+        .not(DatabaseSchema.bookingsRazorpayTransferId, 'is', null)
+        .order(DatabaseSchema.bookingsDate, ascending: false)
+        .limit(500);
+    final List<BookingsModel> result = [];
+    for (final booking in BookingsModel.fromJsonList(response)) {
+      if ((booking.razorpayTransferId ?? '').trim().isEmpty) continue;
+      if (normalizeStatus(booking.transferStatus) == 'released') continue;
+      result.add(booking);
+    }
+    return result;
+  }
+
+  /// Rated bookings, newest session first.
+  Future<List<BookingsModel>> getRatedBookings({int limit = 300}) async {
+    final response = await supabaseClient
+        .from(DatabaseSchema.bookingsTable)
+        .select('*')
+        .not(DatabaseSchema.bookingsRating, 'is', null)
+        .order(DatabaseSchema.bookingsDate, ascending: false)
+        .limit(limit);
+    return BookingsModel.fromJsonList(response);
+  }
+
+  /// Groups bookings that share one value of [keyOf] (an order id or a
+  /// transfer id); empty keys are skipped. Keeps first-seen order.
+  static List<List<BookingsModel>> groupBookings(
+    List<BookingsModel> bookings,
+    String Function(BookingsModel booking) keyOf,
+  ) {
+    final Map<String, List<BookingsModel>> groups = {};
+    final List<String> order = [];
+    for (final booking in bookings) {
+      final key = keyOf(booking).trim();
+      if (key.isEmpty) continue;
+      if (!groups.containsKey(key)) {
+        groups[key] = [];
+        order.add(key);
+      }
+      groups[key]!.add(booking);
+    }
+    final List<List<BookingsModel>> result = [];
+    for (final key in order) {
+      result.add(groups[key]!);
+    }
+    return result;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 2: Doctors
+  // ---------------------------------------------------------------------------
+
+  /// Creates a doctor row (when [doctorTableId] is null) or updates one.
+  /// Returns the doctor table id (`doctor.id`).
+  Future<int> saveDoctor({
+    int? doctorTableId,
+    required Map<String, dynamic> values,
+  }) async {
+    if (doctorTableId != null && doctorTableId > 0) {
+      await supabaseClient
+          .from(DatabaseSchema.doctorTable)
+          .update(values)
+          .eq(DatabaseSchema.doctorId, doctorTableId);
+      return doctorTableId;
+    }
+    final inserted = await supabaseClient
+        .from(DatabaseSchema.doctorTable)
+        .insert(values)
+        .select(DatabaseSchema.doctorId)
+        .single();
+    return int.tryParse('${inserted[DatabaseSchema.doctorId]}') ?? 0;
+  }
+
+  /// `doctor_service_areas` rows (active and inactive) for one doctor.
+  /// [doctorTableId] is `doctor.id`, not `doctor.userId`.
+  Future<List<Map<String, dynamic>>> getDoctorServiceAreaLinks(
+    int doctorTableId,
+  ) async {
+    if (doctorTableId <= 0) return [];
+    final response = await supabaseClient
+        .from(DatabaseSchema.doctorServiceAreasTable)
+        .select('*')
+        .eq(DatabaseSchema.doctorServiceAreasDoctorId, doctorTableId);
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  /// Active service-area count per `doctor.id`.
+  Future<Map<int, int>> getActiveServiceAreaCounts() async {
+    final response = await supabaseClient
+        .from(DatabaseSchema.doctorServiceAreasTable)
+        .select(
+          '${DatabaseSchema.doctorServiceAreasDoctorId},'
+          '${DatabaseSchema.doctorServiceAreasIsActive}',
+        )
+        .eq(DatabaseSchema.doctorServiceAreasIsActive, true);
+    final Map<int, int> counts = {};
+    for (final row in response) {
+      final doctorId =
+          int.tryParse('${row[DatabaseSchema.doctorServiceAreasDoctorId]}') ??
+          0;
+      if (doctorId <= 0) continue;
+      counts[doctorId] = (counts[doctorId] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  /// Makes the doctor's active service areas exactly [areaIds]. Existing
+  /// links are switched on/off instead of deleted, so history is kept.
+  Future<void> setDoctorServiceAreas(
+    int doctorTableId,
+    Set<int> areaIds,
+  ) async {
+    if (doctorTableId <= 0) return;
+    final links = await getDoctorServiceAreaLinks(doctorTableId);
+    final Set<int> linkedAreaIds = {};
+    for (final link in links) {
+      final linkId = int.tryParse(
+        '${link[DatabaseSchema.doctorServiceAreasId]}',
+      );
+      final areaId = int.tryParse(
+        '${link[DatabaseSchema.doctorServiceAreasServiceAreaId]}',
+      );
+      if (linkId == null || areaId == null) continue;
+      linkedAreaIds.add(areaId);
+      final shouldBeActive = areaIds.contains(areaId);
+      final isActive = link[DatabaseSchema.doctorServiceAreasIsActive] == true;
+      if (shouldBeActive != isActive) {
+        await supabaseClient
+            .from(DatabaseSchema.doctorServiceAreasTable)
+            .update({DatabaseSchema.doctorServiceAreasIsActive: shouldBeActive})
+            .eq(DatabaseSchema.doctorServiceAreasId, linkId);
+      }
+    }
+    final List<Map<String, dynamic>> newLinks = [];
+    for (final areaId in areaIds) {
+      if (linkedAreaIds.contains(areaId)) continue;
+      newLinks.add({
+        DatabaseSchema.doctorServiceAreasDoctorId: doctorTableId,
+        DatabaseSchema.doctorServiceAreasServiceAreaId: areaId,
+        DatabaseSchema.doctorServiceAreasIsActive: true,
+      });
+    }
+    if (newLinks.isNotEmpty) {
+      await supabaseClient
+          .from(DatabaseSchema.doctorServiceAreasTable)
+          .insert(newLinks);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 2: Users
+  // ---------------------------------------------------------------------------
+
+  /// Users whose name or mobile number contains [query] (newest first when
+  /// [query] is empty).
+  Future<List<UserModelSupabase>> searchUsers(
+    String query, {
+    int limit = 50,
+  }) async {
+    // Keep only characters that are safe inside a PostgREST `or` filter.
+    final safe = query.replaceAll(RegExp(r'[^0-9A-Za-z+@. ]'), '').trim();
+    var request = supabaseClient.from(DatabaseSchema.usersTable).select('*');
+    if (safe.isNotEmpty) {
+      request = request.or(
+        '${DatabaseSchema.userName}.ilike.%$safe%,'
+        '${DatabaseSchema.userMobileNumber}.ilike.%$safe%',
+      );
+    }
+    final response = await request
+        .order(DatabaseSchema.usersId, ascending: false)
+        .limit(limit);
+    final List<UserModelSupabase> users = [];
+    for (final row in response) {
+      try {
+        users.add(UserModelSupabase.fromJson(row));
+      } catch (_) {
+        // Skip a malformed row instead of failing the whole search.
+      }
+    }
+    return users;
+  }
+
+  Future<UserModelSupabase?> getUserByIdForAdmin(int userId) async {
+    if (userId <= 0) return null;
+    final response = await supabaseClient
+        .from(DatabaseSchema.usersTable)
+        .select('*')
+        .eq(DatabaseSchema.usersId, userId)
+        .limit(1);
+    if (response.isEmpty) return null;
+    try {
+      return UserModelSupabase.fromJson(response.first);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Number of bookings where [column] (`userId` or `doctorId`) is [userId].
+  Future<int> countBookingsFor(String column, int userId) async {
+    if (userId <= 0) return 0;
+    final response = await supabaseClient
+        .from(DatabaseSchema.bookingsTable)
+        .select(DatabaseSchema.bookingsId)
+        .eq(column, userId)
+        .count(CountOption.exact);
+    return response.count;
+  }
+
+  /// Sets `users.userType` and `users.doctorId` (`doctor.id`, 0 to unlink).
+  Future<void> updateUserRole({
+    required int userId,
+    required String userType,
+    required int doctorTableId,
+  }) async {
+    if (userId <= 0) return;
+    await supabaseClient
+        .from(DatabaseSchema.usersTable)
+        .update({
+          DatabaseSchema.usersUserType: userType,
+          DatabaseSchema.usersDoctorId: doctorTableId > 0
+              ? doctorTableId
+              : null,
+        })
+        .eq(DatabaseSchema.usersId, userId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 2: Master catalog (city_state, area, session_type, time_slot)
+  // ---------------------------------------------------------------------------
+
+  /// All rows of a catalog table, active and inactive, as raw maps (some
+  /// legacy rows have nulls the strict models would reject).
+  Future<List<Map<String, dynamic>>> getCatalogRows(
+    String table, {
+    String? orderColumn,
+    bool ascending = true,
+  }) async {
+    final query = supabaseClient.from(table).select('*');
+    final response = await query.order(
+      orderColumn ?? 'id',
+      ascending: ascending,
+    );
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  Future<void> insertCatalogRow(String table, Map<String, dynamic> values) {
+    return supabaseClient.from(table).insert(values);
+  }
+
+  Future<void> updateCatalogRow(
+    String table,
+    int id,
+    Map<String, dynamic> values,
+  ) {
+    return supabaseClient.from(table).update(values).eq('id', id);
+  }
+
+  Future<void> deleteCatalogRow(String table, int id) {
+    return supabaseClient.from(table).delete().eq('id', id);
   }
 }

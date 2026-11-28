@@ -6,6 +6,7 @@ import 'package:physio_connect/model/bookings_model.dart';
 import 'package:physio_connect/model/doctor_model.dart';
 import 'package:physio_connect/model/user_model_supabase.dart';
 import 'package:physio_connect/supabase/admin_supabase_controller.dart';
+import 'package:physio_connect/ui/admin/admin_doctors_screen.dart';
 import 'package:physio_connect/utils/constants.dart';
 
 BookingsModel _booking({
@@ -237,5 +238,26 @@ void main() {
     expect(isAdminTypeUser(null), isFalse);
     expect(isDoctorTypeUser(user('+919999000002', 'admin')), isFalse);
     expect(isDoctorTypeUser(user('+919999000002', 'doctor')), isTrue);
+  });
+
+  test('ops grouping keeps bulk orders and transfers together', () {
+    final a = _booking(id: 1, doctorUserId: 8, price: 100, transferId: 't1');
+    final b = _booking(id: 2, doctorUserId: 8, price: 100, transferId: 't1');
+    final c = _booking(id: 3, doctorUserId: 8, price: 100, transferId: 't2');
+    final d = _booking(id: 4, doctorUserId: 8, price: 100);
+    final groups = AdminSupabaseController.groupBookings(
+      [a, b, c, d],
+      (x) => x.razorpayTransferId ?? '',
+    );
+    expect(groups.length, 2);
+    expect(groups[0].map((x) => x.id).toList(), [1, 2]);
+    expect(groups[1].map((x) => x.id).toList(), [3]);
+  });
+
+  test('doctor id CSV round trip', () {
+    expect(parseIdCsv('3, 1,abc,0,-2,1'), {1, 3});
+    expect(parseIdCsv(null), isEmpty);
+    expect(idCsv({5, 2, 9}), '2,5,9');
+    expect(idCsv({}), '0');
   });
 }

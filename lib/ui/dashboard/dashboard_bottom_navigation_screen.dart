@@ -7,6 +7,7 @@ import '../../model/user_model_supabase.dart';
 import '../../route/route_guards.dart';
 import '../admin/admin_dashboard_screen.dart';
 import '../admin/admin_doctor_commission_screen.dart';
+import '../admin/admin_management_hub_screen.dart';
 import '../../utils/constants.dart';
 import '../booking_history/booking_history_screen.dart';
 import '../profile/profile_about_us_screen.dart';
@@ -50,6 +51,7 @@ class _DashboardBottomNavigationScreenState
         const AdminDashboardScreen(),
         const AdminDoctorCommissionScreen(),
         BookingHistoryScreen(),
+        const AdminManagementHubScreen(),
         ProfileAboutUsScreen(),
       ];
       return;
@@ -90,6 +92,11 @@ class _DashboardBottomNavigationScreenState
         icon: Icon(Icons.history),
         activeIcon: Icon(Icons.history),
         label: 'Bookings',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.tune_outlined),
+        activeIcon: Icon(Icons.tune),
+        label: 'Manage',
       ),
       BottomNavigationBarItem(
         icon: Icon(Icons.person_outline),

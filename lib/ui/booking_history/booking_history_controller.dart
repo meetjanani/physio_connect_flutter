@@ -200,10 +200,25 @@ class BookingHistoryController extends GetxController {
         bookingModel.id,
         bookingModel,
       );
-      final doctor = bookingModel.aDoctor();
-      final patient = bookingModel.aPatient();
-      final sessionType = bookingModel.aSessionType();
-      final timeSlot = bookingModel.aTimeslot();
+      // Admin can change any booking, including legacy rows with bad JSON
+      // snapshots: never let them stop the notifications after the save.
+      final doctor = isAdmin.value
+          ? bookingModel.safeDoctor()
+          : bookingModel.aDoctor();
+      final patient = isAdmin.value
+          ? bookingModel.safePatient()
+          : bookingModel.aPatient();
+      final sessionType = isAdmin.value
+          ? bookingModel.safeSessionType()
+          : bookingModel.aSessionType();
+      final timeSlot = isAdmin.value
+          ? bookingModel.safeTimeslot()
+          : bookingModel.aTimeslot();
+      if (isAdmin.value) {
+        // Placeholders are blank; keep the existing "?? fallback" wording.
+        if ((doctor.name ?? '').trim().isEmpty) doctor.name = null;
+        if ((patient.name ?? '').trim().isEmpty) patient.name = null;
+      }
       final parsedDate = DateTime.tryParse(bookingModel.bookingDate);
       final appointmentDate = parsedDate == null
           ? bookingModel.bookingDate

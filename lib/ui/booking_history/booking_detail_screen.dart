@@ -1,5 +1,4 @@
 // lib/ui/booking/history/booking_detail_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:physio_connect/utils/app_network_image.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
@@ -20,6 +19,7 @@ import '../../services/invoice_service.dart';
 import '../../services/booking_payment_flow.dart';
 import '../../services/razorpay_checkout.dart';
 import '../../supabase/admin_supabase_controller.dart';
+import '../admin/admin_widgets.dart';
 import '../../utils/constants.dart';
 import '../../utils/enum.dart';
 import 'booking_history_controller.dart';
@@ -55,6 +55,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   @override
   void initState() {
     super.initState();
+    // Opened from a URL or an admin list: the shared controller may not hold
+    // this booking yet.
+    if (controller.selectedAppointment.value?.id != appointment.id) {
+      controller.selectedAppointment.value = appointment;
+    }
     _payment = BookingPaymentFlow(
       bookingIds: () {
         final current = controller.selectedAppointment.value ?? appointment;
@@ -277,7 +282,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             SizedBox(height: 16),
             OnlineSessionActions(
               booking: appointment,
-              isDoctor: controller.isDoctor.value,
+              // Admin gets the doctor tools: Create Meet / Paste link.
+              isDoctor: controller.isDoctor.value || controller.isAdmin.value,
               onChanged: () async {
                 await _refreshAppointment(appointment.id);
               },
@@ -419,7 +425,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final status = isAppointmentRefunded
         ? BookingStatus.refunded.name
         : appointment.bookingStatus;
-    if (controller.isDoctor.value && !isAppointmentRefunded) {
+    if ((controller.isDoctor.value || controller.isAdmin.value) &&
+        !isAppointmentRefunded) {
       return _buildDoctorStatusBanner(appointment, status);
     }
 
@@ -625,6 +632,17 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         newStatus == appointment.bookingStatus.toLowerCase()) {
       return;
     }
+    if (controller.isAdmin.value) {
+      final confirmed = await adminConfirm(
+        title: 'Change status?',
+        message:
+            'Change this booking from "${_getStatusText(oldStatus)}" to '
+            '"${_getStatusText(newStatus)}"? The patient and the doctor are '
+            'notified.',
+        confirmLabel: 'Change Status',
+      );
+      if (!confirmed || !mounted) return;
+    }
 
     setState(() {
       _isUpdatingAppointmentStatus = true;
@@ -653,12 +671,84 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         : _buildPatientActions(context, appointment);
   }
 
-  /// Admin is read-only here for now: no pay, rate, callback or refund.
+  /// Admin tools: payment check, reschedule, fund release and invoice.
+  /// Never the patient-only Pay now / Rate / Call Doctor actions.
   List<Widget> _buildAdminActions(
     BuildContext context,
     BookingsModel appointment,
   ) {
-    return [_buildInvoiceButton(context, appointment)];
+    return [
+      _buildAdminPaymentCheckButton(appointment),
+      _buildRescheduleButton(context, appointment),
+      _buildDoctorFundReleaseButton(appointment),
+      _buildInvoiceButton(context, appointment),
+    ];
+  }
+
+  bool _isCheckingPayment = false;
+
+  /// Admin: ask Razorpay (through verify-razorpay-payment) whether an
+  /// unconfirmed order was actually paid.
+  Widget _buildAdminPaymentCheckButton(BookingsModel appointment) {
+    final payment = AdminSupabaseController.normalizeStatus(
+      appointment.paymentStatus,
+    );
+    final canCheck =
+        (appointment.orderId ?? '').trim().isNotEmpty &&
+        payment != 'paid' &&
+        payment != 'refunded';
+    if (!canCheck) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: OutlinedButton.icon(
+        onPressed: _isCheckingPayment
+            ? null
+            : () => _checkPaymentAsAdmin(appointment),
+        icon: _isCheckingPayment
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.verified_outlined),
+        label: Text(
+          _isCheckingPayment ? 'Checking with Razorpay...' : 'Check Payment Status',
+        ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.medicalBlueDark,
+          side: BorderSide(color: AppColors.medicalBlue),
+          minimumSize: const Size(double.infinity, 50),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _checkPaymentAsAdmin(BookingsModel appointment) async {
+    if (_isCheckingPayment) return;
+    setState(() => _isCheckingPayment = true);
+    try {
+      final bookingIds = await _unpaidBookingIds(appointment);
+      final status = await controller.supabaseController.checkWebPaymentStatus(
+        bookingIds: bookingIds,
+        userId: appointment.userId,
+        razorpayOrderId: appointment.orderId,
+      );
+      if (status == 'SUCCESS') {
+        showSuccessSnackbar('Razorpay confirmed the payment. Marked paid.');
+        await _refreshAppointment(appointment.id);
+      } else if (status == 'FAILED') {
+        showErrorSnackbar('Razorpay reports this payment as failed.');
+      } else {
+        showSnackbar(
+          'Still pending',
+          'Razorpay has no captured payment for this order yet.',
+        );
+      }
+    } catch (e) {
+      showErrorSnackbar('Could not check the payment: $e');
+    } finally {
+      if (mounted) setState(() => _isCheckingPayment = false);
+    }
   }
 
   /// Admin: commission split and payment references.
@@ -1514,7 +1604,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   Widget _buildDoctorFundReleaseButton(BookingsModel appointment) {
     final canRelease =
-        controller.isDoctor.value &&
+        (controller.isDoctor.value || controller.isAdmin.value) &&
         appointment.bookingStatus.toLowerCase() ==
             BookingStatus.completed.name &&
         appointment.transferStatus?.toLowerCase() != 'released';
@@ -1614,7 +1704,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     BuildContext context,
     BookingsModel appointment,
   ) {
-    final canRescheduleUserRoleWise = controller.isDoctor.value
+    final canRescheduleUserRoleWise =
+        (controller.isDoctor.value || controller.isAdmin.value)
         ? true
         : _isAfterToday(appointment.bookingDate);
     final canReschedule =
