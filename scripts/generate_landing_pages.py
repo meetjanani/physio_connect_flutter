@@ -24,6 +24,9 @@ SITE = "https://physio-connect-app.web.app"
 BRAND = "PhysioConnect"
 EMAIL = "physioconnect.app@gmail.com"
 PLAY_URL = "https://play.google.com/store/apps/details?id=com.physio.connect.physio_connect&hl=en_IN"
+# Play links on the landing pages carry a referrer, so Play Console's acquisition
+# report can separate installs that started on the website.
+PLAY_CTA = PLAY_URL + "&referrer=utm_source%3Dwebsite%26utm_medium%3Dlanding"
 WEB_APP = "/"
 OG_IMAGE = SITE + "/site-assets/og-image.jpg"
 LOGO = SITE + "/icons/Icon-512.png"
@@ -262,14 +265,17 @@ PAGES = [
 <section id="orthopaedic">
   <h2>Orthopaedic and spine care</h2>
   <p>Lower back pain, neck pain and cervical spondylosis, slip disc, sciatica, frozen shoulder and knee osteoarthritis. Treatment usually combines pain relief, manual therapy and a progressive exercise programme you continue between sessions.</p>
+  <p><a href="/back-pain-physiotherapy/">Back pain and sciatica</a> · <a href="/frozen-shoulder-physiotherapy/">Frozen shoulder</a></p>
 </section>
 <section id="post-surgery">
   <h2>Rehabilitation after surgery</h2>
   <p>Total knee replacement (TKR), total hip replacement (THR), ACL reconstruction and fractures. Home physiotherapy helps you regain movement and strength safely in the first weeks after surgery, when travelling to a clinic is hardest.</p>
+  <p><a href="/knee-replacement-physiotherapy/">Physiotherapy after knee replacement</a></p>
 </section>
 <section id="neuro">
   <h2>Neurological rehabilitation</h2>
   <p>Stroke and paralysis recovery, Parkinson's disease, Bell's palsy, neuropathy and balance problems. Regular sessions at home focus on movement, balance, walking and independence in daily activities.</p>
+  <p><a href="/stroke-rehabilitation-physiotherapy/">Stroke and paralysis rehabilitation</a></p>
 </section>
 <section id="sports">
   <h2>Sports injuries</h2>
@@ -325,6 +331,125 @@ PAGES = [
     },
 ]
 
+# --------------------------------------------------------------------------
+# Condition pages (long-tail searches such as "knee replacement physiotherapy")
+# --------------------------------------------------------------------------
+CONDITION_NAV = [
+    ("/back-pain-physiotherapy/", "Back pain"),
+    ("/knee-replacement-physiotherapy/", "Knee replacement"),
+    ("/stroke-rehabilitation-physiotherapy/", "Stroke rehab"),
+    ("/frozen-shoulder-physiotherapy/", "Frozen shoulder"),
+]
+
+
+def condition_page(slug, name, title, description, h1, lead, helps, urgent, faqs):
+    items = "\n".join(f"    <li><strong>{k}:</strong> {v}</li>" for k, v in helps)
+    return {
+        "slug": slug,
+        "title": title,
+        "description": description,
+        "crumb": name,
+        "h1": h1,
+        "lead": lead,
+        "body": f"""
+<section>
+  <h2>What physiotherapy usually involves</h2>
+  <ul>
+{items}
+  </ul>
+</section>
+<section>
+  <h2>When to see a doctor urgently</h2>
+  <p>{urgent}</p>
+</section>
+<section>
+  <h2>Home visit or online</h2>
+  <p>Book a <a href="/physiotherapy-at-home-ahmedabad/">home visit in Ahmedabad</a> or <a href="/physiotherapy-at-home-gandhinagar/">Gandhinagar</a>, or an <a href="/online-physiotherapy-consultation/">online video session</a> from elsewhere in India.</p>
+  <p class="note">This page is general information, not medical advice. Your physiotherapist will assess you before recommending treatment.</p>
+</section>
+""",
+        "faqs": faqs,
+        "service": (name, ["Ahmedabad", "Gandhinagar"], False),
+        "blocks": ["HOW_IT_WORKS"],
+    }
+
+
+PAGES += [
+    condition_page(
+        "back-pain-physiotherapy", "Back pain physiotherapy",
+        "Back Pain & Sciatica Physiotherapy at Home or Online | PhysioConnect",
+        "Physiotherapy for lower back pain, slip disc and sciatica in Ahmedabad, Gandhinagar or online. What treatment involves and when to see a doctor.",
+        "Physiotherapy for back pain and sciatica",
+        "Get your back assessed by a physiotherapist and follow an exercise plan built around your work, daily routine and pain level.",
+        [("Assessment", "how the pain started, what makes it worse and how you move."),
+         ("Pain relief", "positioning advice, hands-on techniques or other methods your therapist finds suitable."),
+         ("Exercise", "gradual strengthening and mobility work for the back, hips and core."),
+         ("Daily habits", "sitting, lifting, sleeping and desk setup, to lower the chance of it returning.")],
+        "Get medical care straight away for back pain with new bladder or bowel problems, numbness around the groin or buttocks, weakness in a leg, fever, or after a fall or accident.",
+        [("Should I rest completely when my back hurts?",
+          "Long bed rest usually slows recovery. Gentle movement within comfort is generally advised, and your physiotherapist can tell you what is safe for you."),
+         ("Do I need an MRI before physiotherapy?",
+          "Usually not for a first assessment. Share any scans you already have, and your physiotherapist will refer you to a doctor if something needs checking."),
+         ("Can sciatica be treated with physiotherapy?",
+          "Physiotherapy is a common part of sciatica care. The plan depends on the cause, so it starts with an assessment.")],
+    ),
+    condition_page(
+        "knee-replacement-physiotherapy", "Knee replacement physiotherapy",
+        "Physiotherapy After Knee Replacement at Home | Ahmedabad & Gandhinagar",
+        "Home physiotherapy after total knee replacement (TKR) in Ahmedabad and Gandhinagar: bending, straightening, walking and stair training.",
+        "Physiotherapy after knee replacement, at home",
+        "Travelling is hardest in the weeks after surgery. A physiotherapist can guide your rehabilitation at home, following your surgeon's instructions.",
+        [("Movement", "regaining knee bending and full straightening step by step."),
+         ("Strength", "rebuilding the thigh and hip muscles."),
+         ("Walking", "progressing safely from a walker or stick, including stairs."),
+         ("Swelling and safety", "positioning, icing advice and watching for warning signs.")],
+        "Contact your surgeon or go to hospital for calf pain or swelling, chest pain, breathlessness, fever, or increasing redness, heat or discharge around the wound.",
+        [("When should physiotherapy start after knee replacement?",
+          "Often within a day or so of surgery in hospital, then continuing at home. Follow your surgeon's timeline."),
+         ("How long does rehabilitation take?",
+          "Many people work on it for a few months. It varies with age, fitness and how the knee was before surgery."),
+         ("Can family members book for the patient?",
+          "Yes. You can book and manage sessions for a parent or spouse from your own account.")],
+    ),
+    condition_page(
+        "stroke-rehabilitation-physiotherapy", "Stroke rehabilitation physiotherapy",
+        "Stroke & Paralysis Physiotherapy at Home | Ahmedabad & Gandhinagar",
+        "Home physiotherapy for stroke and paralysis recovery in Ahmedabad and Gandhinagar: balance, walking, arm use and caregiver training.",
+        "Stroke and paralysis physiotherapy at home",
+        "Regular practice matters after a stroke. Home sessions let your family member train in the rooms they actually live in.",
+        [("Mobility", "rolling, sitting, standing and transfers."),
+         ("Balance and walking", "practising safely to reduce the risk of falls."),
+         ("Arm and hand use", "task-based practice for everyday activities."),
+         ("Caregiver guidance", "how family can help with positioning and daily exercises.")],
+        "A new stroke is an emergency. If the face droops, an arm or leg becomes weak or speech changes suddenly, call an ambulance (108 in Gujarat) immediately.",
+        [("When can stroke physiotherapy begin?",
+          "As soon as the treating doctor says the patient is medically stable, which is often within the first few days."),
+         ("Is it too late if the stroke was months ago?",
+          "Improvement can continue well after the first months. A physiotherapist can assess what goals are realistic."),
+         ("Can sessions be booked as a package?",
+          "Yes. You can book 5, 10 or 15 day packages, every day or on alternate days.")],
+    ),
+    condition_page(
+        "frozen-shoulder-physiotherapy", "Frozen shoulder physiotherapy",
+        "Frozen Shoulder Physiotherapy at Home or Online | PhysioConnect",
+        "Physiotherapy for frozen shoulder in Ahmedabad, Gandhinagar or online: pain management and graded exercises to regain shoulder movement.",
+        "Physiotherapy for frozen shoulder",
+        "A stiff, painful shoulder makes dressing, reaching and sleeping difficult. A physiotherapist matches the exercises to the stage you are in.",
+        [("Assessment", "checking movement and ruling out other shoulder problems."),
+         ("Pain management", "advice on positions, activity and sleep."),
+         ("Mobility", "gentle, graded stretching that respects your pain level."),
+         ("Strength", "rebuilding shoulder control as movement returns.")],
+        "See a doctor promptly if the shoulder pain follows a fall, the joint looks deformed, or you have fever or swelling. Left shoulder or arm pain with chest pain or breathlessness is an emergency.",
+        [("How long does a frozen shoulder last?",
+          "It often takes many months, sometimes more than a year. Physiotherapy aims to manage pain and keep you moving through it."),
+         ("Is diabetes linked to frozen shoulder?",
+          "Frozen shoulder is more common in people with diabetes. Tell your physiotherapist if you have it."),
+         ("Can I do this online?",
+          "Many exercises can be taught and checked on video. Your therapist will say if hands-on treatment is needed.")],
+    ),
+]
+
+
 BLOCKS = {"HOW_IT_WORKS": HOW_IT_WORKS, "TRUST": TRUST, "CONDITIONS_SHORT": CONDITIONS_SHORT}
 
 
@@ -360,9 +485,10 @@ def render(page):
 
     nav = "\n      ".join(f'<a href="{h}">{t}</a>' for h, t in NAV)
     blocks = "\n".join(BLOCKS[b] for b in page["blocks"])
-    body = (page["body"] + blocks).replace("{play}", PLAY_URL).replace("{brand}", BRAND).replace("{email}", EMAIL)
+    body = (page["body"] + blocks).replace("{play}", PLAY_CTA).replace("{brand}", BRAND).replace("{email}", EMAIL)
     faqs = faq_block(page["faqs"]) if page.get("faqs") else ""
     footer_links = "\n          ".join(f'<li><a href="{h}">{t}</a></li>' for h, t in NAV)
+    condition_links = "\n          ".join(f'<li><a href="{h}">{t}</a></li>' for h, t in CONDITION_NAV)
     t, d = html.escape(page["title"]), html.escape(page["description"])
 
     return f"""<!DOCTYPE html>
@@ -412,7 +538,7 @@ def render(page):
       <p class="lead">{html.escape(page["lead"])}</p>
       <div class="cta">
         <a class="btn primary" href="{WEB_APP}">Book on the website</a>
-        <a class="btn secondary" href="{PLAY_URL}" rel="noopener">Get the Android app</a>
+        <a class="btn secondary" href="{PLAY_CTA}" rel="noopener">Get the Android app</a>
       </div>
     </div>
 {body}
@@ -432,11 +558,17 @@ def render(page):
         </ul>
       </div>
       <div>
+        <strong>Conditions</strong>
+        <ul>
+          {condition_links}
+        </ul>
+      </div>
+      <div>
         <strong>More</strong>
         <ul>
           <li><a href="/pages/patient">Patient guide</a></li>
           <li><a href="/pages/doctor">Physiotherapist onboarding guide</a></li>
-          <li><a href="{PLAY_URL}" rel="noopener">Android app</a></li>
+          <li><a href="{PLAY_CTA}" rel="noopener">Android app</a></li>
         </ul>
       </div>
     </div>

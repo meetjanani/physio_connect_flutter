@@ -10,6 +10,14 @@ traffic lands on plain-HTML pages instead, and each one links into the app.
 | `/online-physiotherapy-consultation/` | online physiotherapy consultation |
 | `/conditions-we-treat/` | back pain / knee replacement / stroke physiotherapy |
 | `/for-physiotherapists/` | physiotherapist jobs / home visit patients (supply side) |
+| `/back-pain-physiotherapy/` | back pain / sciatica physiotherapy |
+| `/knee-replacement-physiotherapy/` | physiotherapy after knee replacement |
+| `/stroke-rehabilitation-physiotherapy/` | stroke / paralysis physiotherapy at home |
+| `/frozen-shoulder-physiotherapy/` | frozen shoulder physiotherapy |
+
+Condition pages are medical content: have a qualified physiotherapist review any
+change before deploying. Play Store links on these pages carry
+`utm_source=website` so Play Console can attribute installs.
 
 ## Editing
 
