@@ -17,7 +17,7 @@ import '../model/refund_response_model.dart';
 import '../model/session_type_model.dart';
 import '../model/user_model_supabase.dart';
 import '../model/verify_razorpay_payment_order_model.dart';
-import '../route/route_module.dart';
+import 'admin_supabase_controller.dart';
 import '../utils/database_schema.dart';
 import '../utils/secure_storage/notification_service.dart';
 
@@ -73,12 +73,24 @@ class SupabaseController {
     return BookingsModel.fromJsonList(response);
   }
 
+  /// [isAdmin] lists bookings of every doctor (or only [filterDoctorUserId],
+  /// which is `doctor.userId`); the admin query lives in
+  /// [AdminSupabaseController.getBookingsForAdmin].
   Future<List<BookingsModel>> getFilteredBookings(
     int userId,
     DateTime from,
     DateTime to,
-    bool isDoctor,
-  ) async {
+    bool isDoctor, {
+    bool isAdmin = false,
+    int? filterDoctorUserId,
+  }) async {
+    if (isAdmin) {
+      return AdminSupabaseController.to.getBookingsForAdmin(
+        from: from,
+        to: to,
+        doctorUserId: filterDoctorUserId,
+      );
+    }
     final String fromDate = from.toIso8601String().split('T')[0];
     final String toDate = to.toIso8601String().split('T')[0];
     var response;
@@ -116,6 +128,95 @@ class SupabaseController {
           .eq(DatabaseSchema.usersId, userId)
           .select();
     }
+  }
+
+  /// Saves this device's push token. A user can have several devices (the
+  /// Android app plus one or more browsers), so each token gets its own row
+  /// in [DatabaseSchema.pushTokensTable]. `users.firebaseToken` keeps the
+  /// latest token for app versions that only read that column.
+  Future<void> savePushToken(
+    int userId,
+    String token,
+    String platform,
+  ) async {
+    if (userId <= 0 || token.isEmpty) return;
+    try {
+      await updateFirebaseToken(userId, token);
+    } catch (e) {
+      debugPrint('Push: could not update users.firebaseToken: $e');
+    }
+    try {
+      await supabaseClient.from(DatabaseSchema.pushTokensTable).upsert({
+        DatabaseSchema.pushTokensToken: token,
+        DatabaseSchema.pushTokensUserId: userId,
+        DatabaseSchema.pushTokensPlatform: platform,
+        DatabaseSchema.pushTokensUpdatedAt:
+            DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: DatabaseSchema.pushTokensToken);
+    } catch (e) {
+      // Table not created yet: the single users.firebaseToken still works.
+      debugPrint('Push: could not save to ${DatabaseSchema.pushTokensTable}: $e');
+    }
+  }
+
+  /// Forgets a token (logout, or FCM reported it as no longer valid).
+  Future<void> removePushToken(int userId, String token) async {
+    if (token.isEmpty) return;
+    try {
+      await supabaseClient
+          .from(DatabaseSchema.pushTokensTable)
+          .delete()
+          .eq(DatabaseSchema.pushTokensToken, token);
+    } catch (e) {
+      debugPrint('Push: could not delete token row: $e');
+    }
+    if (userId <= 0) return;
+    try {
+      await supabaseClient
+          .from(DatabaseSchema.usersTable)
+          .update({DatabaseSchema.userFirebaseToken: null})
+          .eq(DatabaseSchema.usersId, userId)
+          .eq(DatabaseSchema.userFirebaseToken, token);
+    } catch (e) {
+      debugPrint('Push: could not clear users.firebaseToken: $e');
+    }
+  }
+
+  /// Every push token registered for [userId], newest device first.
+  Future<List<String>> getPushTokens(int userId) async {
+    final tokens = <String>[];
+    void add(dynamic value) {
+      final token = value?.toString().trim() ?? '';
+      if (token.isNotEmpty && token != 'null' && !tokens.contains(token)) {
+        tokens.add(token);
+      }
+    }
+
+    try {
+      final rows = await supabaseClient
+          .from(DatabaseSchema.pushTokensTable)
+          .select(DatabaseSchema.pushTokensToken)
+          .eq(DatabaseSchema.pushTokensUserId, userId)
+          .order(DatabaseSchema.pushTokensUpdatedAt, ascending: false)
+          .limit(10);
+      for (final row in rows) {
+        add(row[DatabaseSchema.pushTokensToken]);
+      }
+    } catch (e) {
+      debugPrint('Push: could not read ${DatabaseSchema.pushTokensTable}: $e');
+    }
+    try {
+      final rows = await supabaseClient
+          .from(DatabaseSchema.usersTable)
+          .select(DatabaseSchema.userFirebaseToken)
+          .eq(DatabaseSchema.usersId, userId);
+      for (final row in rows) {
+        add(row[DatabaseSchema.userFirebaseToken]);
+      }
+    } catch (e) {
+      debugPrint('Push: could not read users.firebaseToken: $e');
+    }
+    return tokens;
   }
 
   Future<void> updateUserEmail(int userId, String email) async {
@@ -903,6 +1004,8 @@ class SupabaseController {
     };
   }
 
+  /// Pushes a notification to every device of [userIdOfDoctor] (despite the
+  /// name, any user id: patient or doctor).
   Future<bool> sentNotification(
     int userIdOfDoctor,
     String title,
@@ -910,21 +1013,22 @@ class SupabaseController {
   ) async {
     if (userIdOfDoctor <= 0) return false;
     try {
-      var response = await supabaseClient
-          .from(DatabaseSchema.usersTable)
-          .select(DatabaseSchema.userFirebaseToken)
-          .eq(DatabaseSchema.usersId, userIdOfDoctor);
-      var firebaseTokenList = response.map((e) => e['firebaseToken']).toList();
-      for (final firebaseToken in firebaseTokenList) {
-        await notificationService.sendPushNotification(
-          firebaseToken,
+      final tokens = await getPushTokens(userIdOfDoctor);
+      var anySent = false;
+      for (final token in tokens) {
+        final result = await notificationService.sendPushNotification(
+          token,
           title,
           messageBody,
         );
+        if (result == PushSendResult.sent) anySent = true;
+        if (result == PushSendResult.invalidToken) {
+          await removePushToken(userIdOfDoctor, token);
+        }
       }
-      return true;
+      return anySent;
     } catch (e) {
-      print('Error in send notification: $e');
+      debugPrint('Error in send notification: $e');
       return false;
     }
   }

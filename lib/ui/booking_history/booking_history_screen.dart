@@ -9,25 +9,157 @@ import '../../custom_widget/physio_progress_bar.dart';
 import '../../route/route_module.dart';
 import '../../utils/common_appbar.dart';
 import '../../utils/view_extension.dart';
+import '../admin/admin_widgets.dart';
 import 'booking_history_controller.dart';
 
 class BookingHistoryScreen extends StatefulWidget {
-  const BookingHistoryScreen({super.key});
+  /// The optional arguments are used by the admin drill-down (one doctor,
+  /// one date range). Patients and doctors use the plain constructor.
+  const BookingHistoryScreen({
+    super.key,
+    this.initialDoctorUserId,
+    this.initialFromDate,
+    this.initialToDate,
+    this.initialStatusSegment,
+    this.customTitle,
+  });
+
+  /// Admin drill-down from `/admin-bookings?doctorUserId=..&from=..&to=..`.
+  factory BookingHistoryScreen.fromAdminQuery(Map<String, String?> params) {
+    final doctorUserId = int.tryParse(params['doctorUserId'] ?? '');
+    final from = DateTime.tryParse(params['from'] ?? '');
+    final to = DateTime.tryParse(params['to'] ?? '');
+    final status = params['status'];
+    final title = params['title'];
+    return BookingHistoryScreen(
+      initialDoctorUserId: (doctorUserId != null && doctorUserId > 0)
+          ? doctorUserId
+          : null,
+      initialFromDate: from,
+      initialToDate: to,
+      initialStatusSegment: status,
+      customTitle: (title != null && title.trim().isNotEmpty)
+          ? title.trim()
+          : null,
+    );
+  }
+
+  /// `doctor.userId` (= `bookings.doctorId`).
+  final int? initialDoctorUserId;
+  final DateTime? initialFromDate;
+  final DateTime? initialToDate;
+
+  /// 'all', 'active', 'past' or 'cancelled'.
+  final String? initialStatusSegment;
+  final String? customTitle;
+
+  bool get isDrillDown =>
+      initialDoctorUserId != null ||
+      initialFromDate != null ||
+      initialToDate != null ||
+      initialStatusSegment != null ||
+      customTitle != null;
 
   @override
   State<BookingHistoryScreen> createState() => _BookingHistoryScreenState();
 }
 
 class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
-  final BookingHistoryController controller = Get.put(
-    BookingHistoryController(),
-  );
+  late final BookingHistoryController controller;
+
+  /// The admin Bookings tab and a doctor drill-down share one controller
+  /// (cards and the detail page look it up untagged). A drill-down saves
+  /// the tab's filters here and puts them back when it closes.
+  bool _hadController = false;
+  DateTime? _savedFromDate;
+  DateTime? _savedToDate;
+  int? _savedDoctorUserId;
+  String _savedStatusSegment = 'all';
+
+  static const List<String> _statusSegments = [
+    'all',
+    'active',
+    'past',
+    'cancelled',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _hadController = Get.isRegistered<BookingHistoryController>();
+    controller = _hadController
+        ? Get.find<BookingHistoryController>()
+        : Get.put(BookingHistoryController());
+    if (widget.isDrillDown) {
+      _applyDrillDownFilters();
+    }
+  }
+
+  void _applyDrillDownFilters() {
+    _savedFromDate = controller.fromDate.value;
+    _savedToDate = controller.toDate.value;
+    _savedDoctorUserId = controller.selectedDoctorUserId.value;
+    _savedStatusSegment = controller.statusSegment.value;
+
+    final from = widget.initialFromDate;
+    final to = widget.initialToDate;
+    if (from != null) controller.fromDate.value = from;
+    if (to != null) controller.toDate.value = to;
+    if (controller.fromDate.value.isAfter(controller.toDate.value)) {
+      controller.toDate.value = controller.fromDate.value;
+    }
+    controller.selectedDoctorUserId.value = widget.initialDoctorUserId;
+    final segment = widget.initialStatusSegment;
+    controller.statusSegment.value =
+        (segment != null && _statusSegments.contains(segment))
+        ? segment
+        : 'all';
+    // After the first frame (no state changes during build). Until the
+    // controller has read the user this is a no-op, and onInit then loads
+    // with these filters.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) controller.getFilteredBookings();
+    });
+  }
+
+  @override
+  void dispose() {
+    if (widget.isDrillDown && _hadController) {
+      final savedFrom = _savedFromDate;
+      final savedTo = _savedToDate;
+      final savedDoctor = _savedDoctorUserId;
+      final savedSegment = _savedStatusSegment;
+      // After this frame, so no listener of the closing page is notified.
+      Future.microtask(() {
+        if (!Get.isRegistered<BookingHistoryController>()) return;
+        final shared = Get.find<BookingHistoryController>();
+        if (savedFrom != null) shared.fromDate.value = savedFrom;
+        if (savedTo != null) shared.toDate.value = savedTo;
+        shared.selectedDoctorUserId.value = savedDoctor;
+        shared.statusSegment.value = savedSegment;
+        shared.getFilteredBookings();
+      });
+    }
+    super.dispose();
+  }
+
+  String _title() {
+    if (controller.isAdmin.value) {
+      final custom = widget.customTitle;
+      if (custom != null && custom.isNotEmpty) return '$custom · Bookings';
+      return 'All Bookings';
+    }
+    return controller.isDoctor.value ? "Doctor Dashboard" : "My Bookings";
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: commonAppBar(
-        controller.isDoctor.value ? "Doctor Dashboard" : "My Bookings",
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: Obx(
+          () => commonAppBar(_title(), isBackButtonVisible: widget.isDrillDown),
+        ),
       ),
       body: SafeArea(
         child: Center(
@@ -45,7 +177,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                               message: 'Fetching your bookings…',
                             ),
                           )
-                        : (controller.upComingBookings.isEmpty
+                        : (controller.displayBookings.isEmpty
                               ? _buildEmptyState()
                               : _buildAppointmentsList()),
                   ),
@@ -119,26 +251,129 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
             },
           ),
           SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _buildQuickFilterChip(
-                'Last 7 days',
-                () => controller.applyQuickFilter(7),
-              ),
-              _buildQuickFilterChip(
-                'Last 30 days',
-                () => controller.applyQuickFilter(30),
-              ),
-              _buildQuickFilterChip(
-                'This month',
-                () => controller.filterCurrentMonth(),
-              ),
-            ],
+          Obx(
+            () => Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (controller.isAdmin.value)
+                  _buildQuickFilterChip(
+                    'Today',
+                    () => controller.filterToday(),
+                  ),
+                _buildQuickFilterChip(
+                  'Last 7 days',
+                  () => controller.applyQuickFilter(7),
+                ),
+                _buildQuickFilterChip(
+                  'Last 30 days',
+                  () => controller.applyQuickFilter(30),
+                ),
+                _buildQuickFilterChip(
+                  'This month',
+                  () => controller.filterCurrentMonth(),
+                ),
+                if (controller.isAdmin.value)
+                  _buildQuickFilterChip(
+                    'Lifetime',
+                    () => controller.filterLifetime(),
+                  ),
+              ],
+            ),
+          ),
+          Obx(
+            () => controller.isAdmin.value
+                ? _buildAdminFilters()
+                : const SizedBox.shrink(),
           ),
         ],
       ),
+    );
+  }
+
+  /// Admin only: doctor picker and Active / Past / Cancelled segments.
+  Widget _buildAdminFilters() {
+    final selected = controller.selectedDoctorUserId.value ?? 0;
+    final List<DropdownMenuItem<int>> items = [
+      const DropdownMenuItem<int>(value: 0, child: Text('All doctors')),
+    ];
+    bool selectedListed = selected == 0;
+    // Dropdown values must be unique.
+    final Set<int> listedUserIds = {};
+    for (final doctor in controller.allDoctors) {
+      final userId = doctor.userId ?? 0;
+      if (userId <= 0 || listedUserIds.contains(userId)) continue;
+      listedUserIds.add(userId);
+      if (userId == selected) selectedListed = true;
+      final name = (doctor.name ?? '').trim();
+      final inactive = doctor.isActive == false ? ' (inactive)' : '';
+      items.add(
+        DropdownMenuItem<int>(
+          value: userId,
+          child: Text(
+            '${name.isEmpty ? 'Doctor #$userId' : name}$inactive',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+    }
+    if (!selectedListed) {
+      // Doctor list still loading, or a doctor id from a link.
+      items.add(
+        DropdownMenuItem<int>(
+          value: selected,
+          child: Text(widget.customTitle ?? 'Doctor #$selected'),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        Text(
+          'Doctor',
+          style: GoogleFonts.inter(
+            textStyle: TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: AppColors.textMuted.withValues(alpha: 0.3),
+            ),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: DropdownButton<int>(
+            value: selected,
+            items: items,
+            isExpanded: true,
+            underline: const SizedBox.shrink(),
+            onChanged: (value) => controller.selectDoctorForAdmin(value),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _buildSegmentChip('all', 'All'),
+            _buildSegmentChip('active', 'Active / Ongoing'),
+            _buildSegmentChip('past', 'Past'),
+            _buildSegmentChip('cancelled', 'Cancelled / Refunded'),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSegmentChip(String segment, String label) {
+    return adminFilterChip(
+      label: label,
+      selected: controller.statusSegment.value == segment,
+      onTap: () => controller.selectStatusSegment(segment),
     );
   }
 
@@ -220,34 +455,60 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Try adjusting your filter or book a new appointment',
+            controller.isAdmin.value
+                ? 'Try another date range, doctor or status'
+                : 'Try adjusting your filter or book a new appointment',
             textAlign: TextAlign.center,
             style: GoogleFonts.inter(
               textStyle: TextStyle(fontSize: 14, color: AppColors.textMuted),
             ),
           ),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            onPressed: () => Get.toNamed(AppPage.selectServiceCity),
-            icon: Icon(Icons.add),
-            label: Text('Book Appointment'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.medicalBlue,
-              foregroundColor: AppColors.textOnDark,
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          if (!controller.isAdmin.value) const SizedBox(height: 24),
+          if (!controller.isAdmin.value)
+            ElevatedButton.icon(
+              onPressed: () => Get.toNamed(AppPage.selectServiceCity),
+              icon: Icon(Icons.add),
+              label: Text('Book Appointment'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.medicalBlue,
+                foregroundColor: AppColors.textOnDark,
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              ),
             ),
-          ),
         ],
       ),
     );
   }
 
   Widget _buildAppointmentsList() {
+    final bookings = controller.displayBookings;
+    final showCount = controller.isAdmin.value;
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      itemCount: controller.upComingBookings.length,
+      itemCount: bookings.length + (showCount ? 1 : 0),
       itemBuilder: (context, index) {
-        final appointment = controller.upComingBookings[index];
+        if (showCount) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Showing ${bookings.length} of '
+                '${controller.upComingBookings.length} bookings',
+                style: GoogleFonts.inter(
+                  textStyle: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+            );
+          }
+          return SessionBookingCard(
+            bookings[index - 1],
+            key: ValueKey('booking-${bookings[index - 1].id}'),
+          );
+        }
+        final appointment = bookings[index];
         return SessionBookingCard(appointment);
       },
     );

@@ -9,6 +9,7 @@ Also apply newer migrations in order:
 - `migrations/20260930120000_doctor_privacy_indexes.sql` (booking/doctor indexes for multi-doctor filters)
 - `migrations/20261003120000_doctor_public_catalog.sql` (`doctor_public` view + optional SELECT policy for active profiles)
 - `migrations/20261004010000_online_session_meet.sql` (`session_type.mode`, `bookings.meetingUrl`)
+- `migrations/20261129120000_user_push_tokens.sql` (`user_push_tokens`: push to every device a user is signed in on — Android app and website)
 
 ## Online sessions (Google Meet)
 

@@ -1,7 +1,9 @@
 {
     "name": "PhysioConnect",
     "short_name": "PhysioConnect",
+    "id": "/",
     "start_url": "/",
+    "scope": "/",
     "display": "standalone",
     "background_color": "#FFFFFF",
     "theme_color": "#0EA5E9",

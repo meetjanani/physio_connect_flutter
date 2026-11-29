@@ -36,6 +36,17 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
+        <!-- Push (FCM) shown while the app is closed / in background. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="physio_connect_alerts" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_color" />
+
         <!-- Required for scheduled local notifications (plugin no longer merges these since v16) -->
         <receiver
             android:exported="false"

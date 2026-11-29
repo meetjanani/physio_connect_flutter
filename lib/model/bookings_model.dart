@@ -96,6 +96,72 @@ class BookingsModel {
   SessionTypeModel aSessionType() =>
       SessionTypeModel.fromJson(jsonDecode(this.sessionTypeJson));
 
+  /// Crash-safe versions of the JSON snapshot readers above. Legacy or draft
+  /// rows can hold an empty or malformed JSON string; these return a
+  /// placeholder model instead of throwing, so one bad row never breaks a
+  /// list or a report.
+  DoctorModel safeDoctor() {
+    try {
+      final decoded = jsonDecode(doctorJson);
+      if (decoded is Map<String, dynamic>) return DoctorModel.fromJson(decoded);
+    } catch (_) {}
+    return DoctorModel(
+      id: 0,
+      name: '',
+      degree: '',
+      experience: '',
+      drRegNumber: '',
+      biodata: '',
+      razorpayAccountId: '',
+      razorpayAccountStatus: '',
+      percentageSplit: null,
+      userId: doctorId,
+    );
+  }
+
+  UserModelSupabase safePatient() {
+    try {
+      final decoded = jsonDecode(patientJson);
+      if (decoded is Map<String, dynamic>) {
+        return UserModelSupabase.fromJson(decoded);
+      }
+    } catch (_) {}
+    return UserModelSupabase(
+      id: userId,
+      name: '',
+      doctorName: '',
+      doctorId: 0,
+      mobileNumber: '',
+    );
+  }
+
+  TimeSlotModel safeTimeslot() {
+    try {
+      final decoded = jsonDecode(timeSlotJson);
+      if (decoded is Map<String, dynamic>) {
+        return TimeSlotModel.fromJson(decoded);
+      }
+    } catch (_) {}
+    return TimeSlotModel(id: timeSlotId, time: '', isBooked: false);
+  }
+
+  SessionTypeModel safeSessionType() {
+    try {
+      final decoded = jsonDecode(sessionTypeJson);
+      if (decoded is Map<String, dynamic>) {
+        return SessionTypeModel.fromJson(decoded);
+      }
+    } catch (_) {}
+    return SessionTypeModel(
+      id: sessionTypeId,
+      name: '',
+      description: '',
+      duration: '',
+      price: price,
+      imageUrl: null,
+    );
+  }
+
   bool get isOnlineSession {
     try {
       return aSessionType().isOnline;

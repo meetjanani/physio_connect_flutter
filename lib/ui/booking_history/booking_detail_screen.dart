@@ -1,5 +1,4 @@
 // lib/ui/booking/history/booking_detail_screen.dart
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:physio_connect/utils/app_network_image.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
@@ -19,6 +18,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../services/invoice_service.dart';
 import '../../services/booking_payment_flow.dart';
 import '../../services/razorpay_checkout.dart';
+import '../../supabase/admin_supabase_controller.dart';
+import '../admin/admin_widgets.dart';
 import '../../utils/constants.dart';
 import '../../utils/enum.dart';
 import 'booking_history_controller.dart';
@@ -54,6 +55,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   @override
   void initState() {
     super.initState();
+    // Opened from a URL or an admin list: the shared controller may not hold
+    // this booking yet.
+    if (controller.selectedAppointment.value?.id != appointment.id) {
+      controller.selectedAppointment.value = appointment;
+    }
     _payment = BookingPaymentFlow(
       bookingIds: () {
         final current = controller.selectedAppointment.value ?? appointment;
@@ -151,7 +157,12 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         appointment.razorpayRefundId?.trim().isNotEmpty == true ||
         appointment.paymentStatus.toLowerCase() == 'refunded';
     final dateFormatter = DateFormat('EEEE, MMMM d, yyyy');
-    final dateObj = DateFormat('yyyy-MM-dd').parse(appointment.bookingDate);
+    // A malformed bookingDate must not break the page.
+    final dateObj = DateTime.tryParse(appointment.bookingDate.trim());
+    final dateText = dateObj == null
+        ? appointment.bookingDate
+        : dateFormatter.format(dateObj);
+    final sessionType = appointment.safeSessionType();
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(16),
@@ -179,21 +190,16 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           if (appointment.paymentStatus.toLowerCase() == 'refunded')
             SizedBox(height: 12),
           _buildInfoCard([
-            _buildInfoRow(
-              'Date',
-              dateFormatter.format(dateObj),
-              () {},
-              Icons.calendar_today,
-            ),
+            _buildInfoRow('Date', dateText, () {}, Icons.calendar_today),
             _buildInfoRow(
               'Time',
-              appointment.aTimeslot().time,
+              appointment.safeTimeslot().time,
               () {},
               Icons.access_time,
             ),
             _buildInfoRow(
               'Duration',
-              appointment.aSessionType().duration,
+              sessionType.duration,
               () {},
               Icons.timelapse,
             ),
@@ -233,13 +239,30 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               ),
             _buildInfoRow(
               'Session Type',
-              "${appointment.aSessionType().name}\n\n${appointment.aSessionType().description}",
+              "${sessionType.name}\n\n${sessionType.description}",
               () {},
               Icons.healing,
             ),
           ]),
 
           SizedBox(height: 24),
+
+          // Admin sees both sides of the booking.
+          if (controller.isAdmin.value) ...[
+            Text(
+              'Patient',
+              style: GoogleFonts.inter(
+                textStyle: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            SizedBox(height: 16),
+            _buildAdminPatientCard(appointment),
+            SizedBox(height: 24),
+          ],
 
           // Therapist info
           Text(
@@ -259,7 +282,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             SizedBox(height: 16),
             OnlineSessionActions(
               booking: appointment,
-              isDoctor: controller.isDoctor.value,
+              // Admin gets the doctor tools: Create Meet / Paste link.
+              isDoctor: controller.isDoctor.value || controller.isAdmin.value,
               onChanged: () async {
                 await _refreshAppointment(appointment.id);
               },
@@ -367,6 +391,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                   () {},
                   Icons.event_available,
                 ),
+            if (controller.isAdmin.value) ..._buildAdminPaymentRows(appointment),
           ]),
 
           SizedBox(height: 24),
@@ -400,7 +425,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final status = isAppointmentRefunded
         ? BookingStatus.refunded.name
         : appointment.bookingStatus;
-    if (controller.isDoctor.value && !isAppointmentRefunded) {
+    if ((controller.isDoctor.value || controller.isAdmin.value) &&
+        !isAppointmentRefunded) {
       return _buildDoctorStatusBanner(appointment, status);
     }
 
@@ -606,6 +632,17 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         newStatus == appointment.bookingStatus.toLowerCase()) {
       return;
     }
+    if (controller.isAdmin.value) {
+      final confirmed = await adminConfirm(
+        title: 'Change status?',
+        message:
+            'Change this booking from "${_getStatusText(oldStatus)}" to '
+            '"${_getStatusText(newStatus)}"? The patient and the doctor are '
+            'notified.',
+        confirmLabel: 'Change Status',
+      );
+      if (!confirmed || !mounted) return;
+    }
 
     setState(() {
       _isUpdatingAppointmentStatus = true;
@@ -626,9 +663,247 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     BuildContext context,
     BookingsModel appointment,
   ) {
+    if (controller.isAdmin.value) {
+      return _buildAdminActions(context, appointment);
+    }
     return controller.isDoctor.value
         ? _buildDoctorActions(context, appointment)
         : _buildPatientActions(context, appointment);
+  }
+
+  /// Admin tools: payment check, reschedule, fund release and invoice.
+  /// Never the patient-only Pay now / Rate / Call Doctor actions.
+  List<Widget> _buildAdminActions(
+    BuildContext context,
+    BookingsModel appointment,
+  ) {
+    return [
+      _buildAdminPaymentCheckButton(appointment),
+      _buildRescheduleButton(context, appointment),
+      _buildDoctorFundReleaseButton(appointment),
+      _buildInvoiceButton(context, appointment),
+    ];
+  }
+
+  bool _isCheckingPayment = false;
+
+  /// Admin: ask Razorpay (through verify-razorpay-payment) whether an
+  /// unconfirmed order was actually paid.
+  Widget _buildAdminPaymentCheckButton(BookingsModel appointment) {
+    final payment = AdminSupabaseController.normalizeStatus(
+      appointment.paymentStatus,
+    );
+    final canCheck =
+        (appointment.orderId ?? '').trim().isNotEmpty &&
+        payment != 'paid' &&
+        payment != 'refunded';
+    if (!canCheck) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: OutlinedButton.icon(
+        onPressed: _isCheckingPayment
+            ? null
+            : () => _checkPaymentAsAdmin(appointment),
+        icon: _isCheckingPayment
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.verified_outlined),
+        label: Text(
+          _isCheckingPayment ? 'Checking with Razorpay...' : 'Check Payment Status',
+        ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.medicalBlueDark,
+          side: BorderSide(color: AppColors.medicalBlue),
+          minimumSize: const Size(double.infinity, 50),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _checkPaymentAsAdmin(BookingsModel appointment) async {
+    if (_isCheckingPayment) return;
+    setState(() => _isCheckingPayment = true);
+    try {
+      final bookingIds = await _unpaidBookingIds(appointment);
+      final status = await controller.supabaseController.checkWebPaymentStatus(
+        bookingIds: bookingIds,
+        userId: appointment.userId,
+        razorpayOrderId: appointment.orderId,
+      );
+      if (status == 'SUCCESS') {
+        showSuccessSnackbar('Razorpay confirmed the payment. Marked paid.');
+        await _refreshAppointment(appointment.id);
+      } else if (status == 'FAILED') {
+        showErrorSnackbar('Razorpay reports this payment as failed.');
+      } else {
+        showSnackbar(
+          'Still pending',
+          'Razorpay has no captured payment for this order yet.',
+        );
+      }
+    } catch (e) {
+      showErrorSnackbar('Could not check the payment: $e');
+    } finally {
+      if (mounted) setState(() => _isCheckingPayment = false);
+    }
+  }
+
+  /// Admin: commission split and payment references.
+  List<Widget> _buildAdminPaymentRows(BookingsModel appointment) {
+    final paid =
+        AdminSupabaseController.isPaid(appointment) &&
+        !AdminSupabaseController.isRefunded(appointment);
+    final hasTransfer =
+        (appointment.razorpayTransferId ?? '').trim().isNotEmpty;
+    return [
+      if (paid)
+        _buildInfoRow(
+          'Platform Commission',
+          '₹${AdminSupabaseController.platformFeeFor(appointment).toStringAsFixed(2)}',
+          () {},
+          Icons.account_balance_wallet,
+          valueColor: AppColors.medicalBlueDark,
+          valueBold: true,
+        ),
+      if (paid)
+        _buildInfoRow(
+          'Doctor Share',
+          '₹${AdminSupabaseController.doctorShareFor(appointment).toStringAsFixed(2)}',
+          () {},
+          Icons.medical_services_outlined,
+        ),
+      if (paid && !hasTransfer)
+        _buildInfoRow(
+          'Doctor Payout',
+          'No Razorpay Route transfer (settle manually)',
+          () {},
+          Icons.account_balance_outlined,
+          valueColor: AppColors.warningDark,
+        ),
+      if (appointment.orderId?.trim().isNotEmpty == true)
+        _buildInfoRow(
+          'Order ID',
+          appointment.orderId!.trim(),
+          () {},
+          Icons.shopping_bag_outlined,
+          valueStyle: _referenceTextStyle,
+        ),
+      if (appointment.paymentId?.trim().isNotEmpty == true)
+        _buildInfoRow(
+          'Payment Reference',
+          appointment.paymentId!.trim(),
+          () {},
+          Icons.receipt_long,
+          valueStyle: _referenceTextStyle,
+        ),
+      if (hasTransfer)
+        _buildInfoRow(
+          'Transfer Reference',
+          appointment.razorpayTransferId!.trim(),
+          () {},
+          Icons.account_balance_outlined,
+          valueStyle: _referenceTextStyle,
+        ),
+      if (appointment.paymentFailureReason?.trim().isNotEmpty == true)
+        _buildInfoRow(
+          'Failure reason',
+          appointment.paymentFailureReason!.trim(),
+          () {},
+          Icons.error_outline,
+          valueColor: AppColors.error,
+        ),
+    ];
+  }
+
+  /// Admin: patient name and phone with WhatsApp / call shortcuts.
+  Widget _buildAdminPatientCard(BookingsModel appointment) {
+    final patient = appointment.safePatient();
+    final name = (patient.name ?? '').trim();
+    final phone = (patient.mobileNumber ?? '').replaceAll(' ', '').trim();
+    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    return Container(
+      padding: EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.shadowLight,
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 24,
+            backgroundColor: AppColors.medicalBlueLight,
+            child: Text(
+              name.isNotEmpty ? name.substring(0, 1).toUpperCase() : '?',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: AppColors.medicalBlueDark,
+              ),
+            ),
+          ),
+          SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.isEmpty ? 'Unknown Patient' : name,
+                  style: GoogleFonts.inter(
+                    textStyle: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  phone.isEmpty ? 'No phone' : phone,
+                  style: GoogleFonts.inter(
+                    textStyle: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (digits.isNotEmpty)
+            IconButton(
+              tooltip: 'WhatsApp',
+              icon: Icon(Icons.chat_outlined, color: AppColors.wellnessGreen),
+              onPressed: () async {
+                final uri = Uri.parse('https://wa.me/$digits');
+                if (await canLaunchUrl(uri)) {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+            ),
+          if (phone.isNotEmpty)
+            IconButton(
+              tooltip: 'Call',
+              icon: Icon(Icons.call, color: AppColors.medicalBlueDark),
+              onPressed: () async {
+                final uri = Uri(scheme: 'tel', path: phone);
+                if (await canLaunchUrl(uri)) {
+                  await launchUrl(uri);
+                }
+              },
+            ),
+        ],
+      ),
+    );
   }
 
   List<Widget> _buildPatientActions(
@@ -800,7 +1075,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   Widget _buildTherapistCard(BookingsModel appointment) {
-    final doctor = appointment.aDoctor();
+    final doctor = controller.isAdmin.value
+        ? appointment.safeDoctor()
+        : appointment.aDoctor();
     return Container(
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -899,6 +1176,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               ),
             ),
           ),
+          if (!controller.isAdmin.value)
           ElevatedButton.icon(
             onPressed: () {
               showSuccessSnackbar(
@@ -1326,7 +1604,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   Widget _buildDoctorFundReleaseButton(BookingsModel appointment) {
     final canRelease =
-        controller.isDoctor.value &&
+        (controller.isDoctor.value || controller.isAdmin.value) &&
         appointment.bookingStatus.toLowerCase() ==
             BookingStatus.completed.name &&
         appointment.transferStatus?.toLowerCase() != 'released';
@@ -1426,7 +1704,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     BuildContext context,
     BookingsModel appointment,
   ) {
-    final canRescheduleUserRoleWise = controller.isDoctor.value
+    final canRescheduleUserRoleWise =
+        (controller.isDoctor.value || controller.isAdmin.value)
         ? true
         : _isAfterToday(appointment.bookingDate);
     final canReschedule =

@@ -12,10 +12,40 @@ const DOCTOR_USER_ID_LIST = [3, 8, 65];
 bool isDoctorTypeUser(UserModelSupabase? user) {
   if (user == null) return false;
   final type = (user.userType ?? '').toLowerCase().trim();
+  if (type == UserType.admin.name) return false;
   if (type == UserType.doctor.name || type == 'doctor') return true;
   if (type == UserType.patient.name || type == 'patient') return false;
   return DOCTOR_USER_ID_LIST.contains(user.id);
 }
+
+/// Admin phone allowlist (E.164, same format the login screen submits).
+/// `+919999000001` is a Firebase Console test number with a static OTP.
+const List<String> ADMIN_MOBILE_LIST = [
+  '+919999000001', // Primary Admin (Firebase test OTP)
+];
+
+/// Resolves admin role from [ADMIN_MOBILE_LIST] first, then from
+/// [UserModelSupabase.userType] == 'admin'.
+bool isAdminTypeUser(UserModelSupabase? user) {
+  if (user == null) return false;
+  final mobile = (user.mobileNumber ?? '').replaceAll(' ', '').trim();
+  if (mobile.isNotEmpty) {
+    if (ADMIN_MOBILE_LIST.contains(mobile)) return true;
+    // Older rows may store the 10-digit number without the country code.
+    if (mobile.length == 10 && ADMIN_MOBILE_LIST.contains('+91$mobile')) {
+      return true;
+    }
+  }
+  final type = (user.userType ?? '').toLowerCase().trim();
+  return type == UserType.admin.name;
+}
+
+/// Start of the admin "Lifetime" date filter (first day of platform data).
+final DateTime PLATFORM_LIFETIME_START_DATE = DateTime(2025, 1, 1);
+
+/// Platform share used when a paid booking has no stored split
+/// (doctor gets [DEFAULT_DOCTOR_PERCENTAGE_SPLIT]%).
+const int DEFAULT_DOCTOR_PERCENTAGE_SPLIT = 85;
 
 /// Patient cancel: full refund if cancelled more than this many hours ahead.
 const int FREE_CANCEL_HOURS = 24;

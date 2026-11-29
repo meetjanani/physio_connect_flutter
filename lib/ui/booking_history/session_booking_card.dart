@@ -3,10 +3,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:physio_connect/model/bookings_model.dart';
-import 'package:physio_connect/ui/booking_history/show_html_editor_for_doctor_note.dart';
 import 'package:physio_connect/ui/booking_history/booking_history_controller.dart';
 
 import '../../route/route_module.dart';
+import '../../supabase/admin_supabase_controller.dart';
 import '../../utils/constants.dart';
 import '../../utils/theme/app_colors.dart';
 import '../../utils/units_extensions.dart';
@@ -32,9 +32,18 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
 
   @override
   Widget build(BuildContext context) {
-    final sessionType = widget.appointment.aSessionType();
-    final patient = widget.appointment.aPatient();
-    final timeslot = widget.appointment.aTimeslot();
+    final isAdmin = controller.isAdmin.value;
+    // Admin lists span every booking, including legacy rows: never let one
+    // bad JSON snapshot break the list.
+    final sessionType = isAdmin
+        ? widget.appointment.safeSessionType()
+        : widget.appointment.aSessionType();
+    final patient = isAdmin
+        ? widget.appointment.safePatient()
+        : widget.appointment.aPatient();
+    final timeslot = isAdmin
+        ? widget.appointment.safeTimeslot()
+        : widget.appointment.aTimeslot();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -185,6 +194,7 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
                           ),
                         ],
                       ),
+                      if (isAdmin) _buildAdminDoctorLine(),
                       const SizedBox(height: 4),
                       Text(
                         sessionType.name,
@@ -221,6 +231,7 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
                           ),
                         ],
                       ),
+                      if (isAdmin) _buildAdminPaymentLine(),
                     ],
                   ),
                 ),
@@ -233,7 +244,8 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: OnlineSessionActions(
                 booking: widget.appointment,
-                isDoctor: isDoctorTypeUser(controller.userModelSupabase),
+                isDoctor:
+                    !isAdmin && isDoctorTypeUser(controller.userModelSupabase),
                 compact: true,
                 onChanged: () {
                   if (mounted) setState(() {});
@@ -272,7 +284,27 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
                     onLongPress: () {},
                   ),
                 ),
-                if (isDoctorTypeUser(controller.userModelSupabase))
+                if (isAdmin)
+                  Expanded(
+                    child: _buildActionButton(
+                      label: "WhatsApp Patient",
+                      icon: Icons.chat_outlined,
+                      color: AppColors.wellnessGreen,
+                      onTap: () => _openWhatsApp(patient.mobileNumber),
+                      onLongPress: () => _openDialer(patient.mobileNumber),
+                    ),
+                  ),
+                if (isAdmin)
+                  Expanded(
+                    child: _buildActionButton(
+                      label: "Call Patient",
+                      icon: Icons.call,
+                      color: AppColors.medicalBlueDark,
+                      onTap: () => _openDialer(patient.mobileNumber),
+                      onLongPress: () => _openDialer(patient.mobileNumber),
+                    ),
+                  ),
+                if (!isAdmin && isDoctorTypeUser(controller.userModelSupabase))
                   Expanded(
                     child: _buildActionButton(
                       label: "Call Patient",
@@ -297,7 +329,8 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
                       },
                     ),
                   ),
-                if (isDoctorTypeUser(controller.userModelSupabase) == false)
+                if (!isAdmin &&
+                    isDoctorTypeUser(controller.userModelSupabase) == false)
                   Expanded(
                     child: _buildActionButton(
                       label: "Call Doctor",
@@ -340,6 +373,111 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
         ],
       ),
     );
+  }
+
+  /// Admin: "Dr. Name → Patient" context line.
+  Widget _buildAdminDoctorLine() {
+    final doctorName = (widget.appointment.safeDoctor().name ?? '').trim();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.medical_services_outlined,
+            size: 14,
+            color: AppColors.therapyPurpleDark,
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              doctorName.isEmpty
+                  ? 'Doctor #${widget.appointment.doctorId}'
+                  : doctorName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(
+                textStyle: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.therapyPurpleDark,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Admin: "₹800 · Fee ₹120 · Paid".
+  Widget _buildAdminPaymentLine() {
+    final booking = widget.appointment;
+    final paid =
+        AdminSupabaseController.isPaid(booking) &&
+        !AdminSupabaseController.isRefunded(booking);
+    final payment = booking.paymentStatus.trim().isEmpty
+        ? 'Unpaid'
+        : booking.paymentStatus[0].toUpperCase() +
+              booking.paymentStatus.substring(1).toLowerCase();
+    final parts = <String>['₹${booking.price}'];
+    if (paid) {
+      parts.add(
+        'Fee ₹${AdminSupabaseController.platformFeeFor(booking).toStringAsFixed(0)}',
+      );
+    }
+    parts.add(payment);
+    final transfer = (booking.transferStatus ?? '').trim();
+    if (paid && transfer.isNotEmpty) parts.add('Payout: $transfer');
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Icon(
+            Icons.payments_outlined,
+            size: 14,
+            color: paid ? AppColors.wellnessGreenDark : AppColors.textMuted,
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              parts.join(' · '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(
+                textStyle: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: paid
+                      ? AppColors.wellnessGreenDark
+                      : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _digitsOnly(String? phone) =>
+      (phone ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+
+  Future<void> _openWhatsApp(String? phone) async {
+    final digits = _digitsOnly(phone);
+    if (digits.isEmpty) return;
+    final whatsappUrl = Uri.parse("https://wa.me/$digits");
+    if (await canLaunchUrl(whatsappUrl)) {
+      await launchUrl(whatsappUrl, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _openDialer(String? phone) async {
+    final number = (phone ?? '').replaceAll(' ', '').trim();
+    if (number.isEmpty) return;
+    final uri = Uri(scheme: 'tel', path: number);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
   }
 
   Widget _buildActionButton({

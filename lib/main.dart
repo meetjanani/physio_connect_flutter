@@ -11,7 +11,7 @@ import 'package:get/get.dart';
 import 'package:physio_connect/base_code/base_binding.dart';
 import 'package:physio_connect/firebase_web_options.dart';
 import 'package:physio_connect/route/route_module.dart';
-import 'package:physio_connect/supabase/firebase_notification.dart';
+import 'package:physio_connect/services/push/push_notification_service.dart';
 import 'package:physio_connect/ui/splash_screen.dart';
 import 'package:physio_connect/services/app_analytics.dart';
 import 'package:physio_connect/services/appointment_reminder_service.dart';
@@ -56,11 +56,12 @@ void main() async {
     } catch (_) {}
   }
   if (!kIsWeb) {
-    // Local notifications, background FCM handlers and topic subscriptions
-    // are Android/iOS-only.
-    FirebaseNotification().init();
+    // Background FCM handler and topic subscriptions are Android/iOS-only.
+    // (The website's background pushes go to web/firebase-messaging-sw.js.)
     FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
-    await requestPermission();
+    try {
+      await PushNotificationService.instance.requestMobilePermission();
+    } catch (_) {}
     requestLocationPermission();
   }
   await Supabase.initialize(
@@ -74,6 +75,11 @@ void main() async {
   } catch (_) {}
   try {
     await AppointmentReminderService.instance.ensureInitialized();
+  } catch (_) {}
+  // After the reminder service: both share one local-notifications plugin and
+  // the last initialize() decides what a notification tap does.
+  try {
+    await PushNotificationService.instance.init();
   } catch (_) {}
 
   //await FirebaseApi().initNotification();
@@ -97,46 +103,6 @@ Future<void> requestLocationPermission() async {
     permission = await Geolocator.requestPermission();
   }
   // Handle deniedForever, granted, etc. as needed
-}
-
-Future<void> requestPermission() async {
-  final messaging = FirebaseMessaging.instance;
-
-  final settings = await messaging.requestPermission(
-    alert: true,
-    announcement: false,
-    badge: true,
-    carPlay: false,
-    criticalAlert: false,
-    provisional: false,
-    sound: true,
-  );
-
-  if (kDebugMode) {
-    print('Permission granted: ${settings.authorizationStatus}');
-  }
-
-  Stream<RemoteMessage> _messageStreamController = Stream.empty();
-
-  FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-    FirebaseNotification().createNotification(
-      message.notification?.title ?? "Physio Connect",
-      message.notification?.body ?? "Physio Connect",
-    );
-    if (kDebugMode) {
-      print('Handling a foreground message: ${message.messageId}');
-      print('Message data: ${message.data}');
-      print('Message notification: ${message.notification?.title}');
-      print('Message notification: ${message.notification?.body}');
-    }
-
-    _messageStreamController.listen((event) {
-      print("YES YES ");
-    });
-  });
-
-  const topic = 'recommendation';
-  messaging.subscribeToTopic(topic);
 }
 
 class MyApp extends StatefulWidget {

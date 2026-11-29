@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:physio_connect/utils/app_network_image.dart';
 import 'package:get/get.dart';
@@ -7,7 +6,6 @@ import 'package:physio_connect/custom_widget/booking_reminder_opt_in_card.dart';
 import 'package:physio_connect/custom_widget/physio_progress_bar.dart';
 import 'package:physio_connect/ui/profile/profile_about_us_controller.dart';
 import 'package:physio_connect/utils/common_appbar.dart';
-import 'package:physio_connect/utils/enum.dart';
 import 'package:physio_connect/utils/theme/app_colors.dart';
 
 import '../../utils/constants.dart';
@@ -80,9 +78,15 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
-                                      isDoctorTypeUser(
+                                      isAdminTypeUser(
                                             controller.userModelSupabase.value,
                                           )
+                                          ? "Admin Profile"
+                                          : isDoctorTypeUser(
+                                              controller
+                                                  .userModelSupabase
+                                                  .value,
+                                            )
                                           ? "Doctor Profile"
                                           : "Patient Profile",
                                       style: Theme.of(context)
@@ -196,7 +200,13 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                       ),
                                       decoration: BoxDecoration(
                                         color:
-                                            isDoctorTypeUser(
+                                            isAdminTypeUser(
+                                              controller
+                                                  .userModelSupabase
+                                                  .value,
+                                            )
+                                            ? AppColors.therapyPurpleLight
+                                            : isDoctorTypeUser(
                                               controller
                                                   .userModelSupabase
                                                   .value,
@@ -206,16 +216,28 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                         borderRadius: BorderRadius.circular(30),
                                       ),
                                       child: Text(
-                                        (controller
-                                                    .userModelSupabase
-                                                    .value
-                                                    ?.userType ??
-                                                '') +
+                                        (isAdminTypeUser(
+                                                  controller
+                                                      .userModelSupabase
+                                                      .value,
+                                                )
+                                                ? 'Admin'
+                                                : (controller
+                                                          .userModelSupabase
+                                                          .value
+                                                          ?.userType ??
+                                                      '')) +
                                             '~' +
                                             '${controller.userModelSupabase.value?.id.toString() ?? ''}',
                                         style: TextStyle(
                                           color:
-                                              isDoctorTypeUser(
+                                              isAdminTypeUser(
+                                                controller
+                                                    .userModelSupabase
+                                                    .value,
+                                              )
+                                              ? AppColors.therapyPurpleDark
+                                              : isDoctorTypeUser(
                                                 controller
                                                     .userModelSupabase
                                                     .value,

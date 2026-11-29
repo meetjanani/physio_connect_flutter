@@ -16,6 +16,14 @@ class DatabaseSchema extends GetxController {
   static const String userCityId = "cityId";
   static const String userCityName = "cityName";
 
+  // One row per device that can receive push (Android app, each browser).
+  // See supabase/migrations/20261129120000_user_push_tokens.sql.
+  static const String pushTokensTable = "user_push_tokens";
+  static const String pushTokensToken = "token";
+  static const String pushTokensUserId = "userId";
+  static const String pushTokensPlatform = "platform";
+  static const String pushTokensUpdatedAt = "updatedAt";
+
   // City State Master Table
   static const String cityStateTable = "city_state";
   static const String cityStateId = "id";

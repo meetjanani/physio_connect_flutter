@@ -15,3 +15,11 @@ const FirebaseOptions firebaseWebOptions = FirebaseOptions(
   storageBucket: 'physio-connect-app.firebasestorage.app',
   measurementId: 'G-S1EG4MCT4J',
 );
+
+/// Public "Web Push certificate" key (Firebase console → Project settings →
+/// Cloud Messaging → Web configuration → Web Push certificates).
+///
+/// Optional: when empty, Firebase uses its built-in default key, which works
+/// for sending through FCM. If you generate a key pair for this project,
+/// paste the public key here so web tokens are tied to it.
+const String firebaseWebVapidKey = '';

@@ -6,9 +6,12 @@ import 'package:intl/intl.dart';
 import 'package:physio_connect/utils/view_extension.dart';
 
 import '../../model/bookings_model.dart';
+import '../../model/doctor_model.dart';
 import '../../model/refund_response_model.dart';
 import '../../model/time_slots_model.dart';
 import '../../model/user_model_supabase.dart';
+import '../../route/route_guards.dart';
+import '../../supabase/admin_supabase_controller.dart';
 import '../../supabase/supabase_controller.dart';
 import '../../utils/constants.dart';
 import '../../utils/theme/app_colors.dart';
@@ -29,6 +32,45 @@ class BookingHistoryController extends GetxController {
   UserModelSupabase? userModelSupabase;
   RxList<BookingsModel> upComingBookings = RxList();
   RxBool isDoctor = false.obs;
+
+  // Admin mode: bookings of every doctor, optionally one doctor.
+  RxBool isAdmin = false.obs;
+
+  /// `doctor.userId` (= `bookings.doctorId`); null shows all doctors.
+  RxnInt selectedDoctorUserId = RxnInt();
+
+  /// 'all', 'active', 'past' or 'cancelled'.
+  RxString statusSegment = 'all'.obs;
+  RxList<DoctorModel> allDoctors = <DoctorModel>[].obs;
+
+  /// Bookings shown in the list. Same as [upComingBookings] unless an admin
+  /// picked a status segment.
+  List<BookingsModel> get displayBookings {
+    if (!isAdmin.value) return upComingBookings;
+    final doctorUserId = selectedDoctorUserId.value;
+    final segment = statusSegment.value;
+    if (doctorUserId == null && segment == 'all') return upComingBookings;
+    final List<BookingsModel> result = [];
+    for (final booking in upComingBookings) {
+      // The list may still hold the previous doctor's rows while reloading.
+      if (doctorUserId != null && booking.doctorId != doctorUserId) continue;
+      if (segment == 'all') {
+        result.add(booking);
+      } else if (statusSegment.value == 'active' &&
+          AdminSupabaseController.isActiveBooking(booking)) {
+        result.add(booking);
+      } else if (statusSegment.value == 'past' &&
+          AdminSupabaseController.isPastBooking(booking)) {
+        result.add(booking);
+      } else if (statusSegment.value == 'cancelled' &&
+          AdminSupabaseController.isCancelledStatus(booking)) {
+        result.add(booking);
+      }
+    }
+    return result;
+  }
+
+  int _fetchToken = 0;
   final therapistsImage =
       "https://firebasestorage.googleapis.com/v0/b/physio-connect-app.firebasestorage.app/o/Doctor_Profile_Photos%2Fpatient_common_profile_picture.jpg?alt=media&token=0c67dc67-9f2b-401a-86f3-91ff07f5c3d9";
 
@@ -36,23 +78,63 @@ class BookingHistoryController extends GetxController {
   Future<void> onInit() async {
     super.onInit();
     userModelSupabase = await UserModelSupabase.getFromSecureStorage();
-    isDoctor.value = isDoctorTypeUser(userModelSupabase);
+    isAdmin.value = isAdminTypeUser(userModelSupabase);
+    isDoctor.value = !isAdmin.value && isDoctorTypeUser(userModelSupabase);
+    if (isAdmin.value) {
+      AdminGuard.markAdminSession(true);
+      loadAllDoctorsForAdmin();
+    }
     getFilteredBookings();
+  }
+
+  Future<void> loadAllDoctorsForAdmin() async {
+    if (!isAdmin.value || allDoctors.isNotEmpty) return;
+    try {
+      final doctors = await AdminSupabaseController.to.getAllDoctorsForAdmin();
+      allDoctors.assignAll(doctors);
+    } catch (_) {
+      // The doctor dropdown just stays at "All doctors".
+    }
+  }
+
+  /// Admin: show one doctor's bookings (`doctor.userId`), or all when null.
+  void selectDoctorForAdmin(int? doctorUserId) {
+    selectedDoctorUserId.value = (doctorUserId != null && doctorUserId > 0)
+        ? doctorUserId
+        : null;
+    getFilteredBookings();
+  }
+
+  /// Admin: filter by 'all', 'active', 'past' or 'cancelled'.
+  void selectStatusSegment(String segment) {
+    statusSegment.value = segment;
   }
 
   Future<void> getFilteredBookings() async {
     if (userModelSupabase?.id != null) {
+      // Only the latest request may fill the list (filters can change while
+      // a request is still running).
+      final token = ++_fetchToken;
       isLoading.value = true;
       upComingBookings.clear();
-      var response = await supabaseController.getFilteredBookings(
-        userModelSupabase?.id ?? 0,
-        fromDate.value,
-        toDate.value,
-        isDoctor.value,
-      );
-      upComingBookings.addAll(response);
-      isLoading.value = false;
-      _reconcileUnpaidBookings(response);
+      try {
+        var response = await supabaseController.getFilteredBookings(
+          userModelSupabase?.id ?? 0,
+          fromDate.value,
+          toDate.value,
+          isDoctor.value,
+          isAdmin: isAdmin.value,
+          filterDoctorUserId: selectedDoctorUserId.value,
+        );
+        if (token != _fetchToken) return;
+        upComingBookings.assignAll(response);
+        _reconcileUnpaidBookings(response);
+      } catch (e) {
+        if (token != _fetchToken) return;
+        showErrorSnackbar('Could not load bookings: $e');
+      } finally {
+        if (token == _fetchToken) isLoading.value = false;
+      }
     }
   }
 
@@ -63,7 +145,7 @@ class BookingHistoryController extends GetxController {
   /// (The Razorpay webhook does the same server-side without the app.)
   bool _reconciling = false;
   Future<void> _reconcileUnpaidBookings(List<BookingsModel> bookings) async {
-    if (_reconciling || isDoctor.value) return;
+    if (_reconciling || isDoctor.value || isAdmin.value) return;
     final groups = <String, List<BookingsModel>>{};
     for (final booking in bookings) {
       final orderId = booking.orderId?.trim() ?? '';
@@ -97,8 +179,8 @@ class BookingHistoryController extends GetxController {
   Future<void> updateDoctorNote(BookingsModel bookingModel) async {
     if (userModelSupabase?.id != null) {
       isLoading.value = true;
-      var response = await supabaseController.updateDoctorNote(
-        bookingModel?.id ?? 0,
+      await supabaseController.updateDoctorNote(
+        bookingModel.id,
         bookingModel,
       );
       isLoading.value = false;
@@ -118,10 +200,25 @@ class BookingHistoryController extends GetxController {
         bookingModel.id,
         bookingModel,
       );
-      final doctor = bookingModel.aDoctor();
-      final patient = bookingModel.aPatient();
-      final sessionType = bookingModel.aSessionType();
-      final timeSlot = bookingModel.aTimeslot();
+      // Admin can change any booking, including legacy rows with bad JSON
+      // snapshots: never let them stop the notifications after the save.
+      final doctor = isAdmin.value
+          ? bookingModel.safeDoctor()
+          : bookingModel.aDoctor();
+      final patient = isAdmin.value
+          ? bookingModel.safePatient()
+          : bookingModel.aPatient();
+      final sessionType = isAdmin.value
+          ? bookingModel.safeSessionType()
+          : bookingModel.aSessionType();
+      final timeSlot = isAdmin.value
+          ? bookingModel.safeTimeslot()
+          : bookingModel.aTimeslot();
+      if (isAdmin.value) {
+        // Placeholders are blank; keep the existing "?? fallback" wording.
+        if ((doctor.name ?? '').trim().isEmpty) doctor.name = null;
+        if ((patient.name ?? '').trim().isEmpty) patient.name = null;
+      }
       final parsedDate = DateTime.tryParse(bookingModel.bookingDate);
       final appointmentDate = parsedDate == null
           ? bookingModel.bookingDate
@@ -317,6 +414,21 @@ class BookingHistoryController extends GetxController {
     getFilteredBookings();
   }
 
+  void filterToday() {
+    final now = DateTime.now();
+    fromDate.value = DateTime(now.year, now.month, now.day);
+    toDate.value = now;
+    getFilteredBookings();
+  }
+
+  /// Admin only: whole platform history, [PLATFORM_LIFETIME_START_DATE] to
+  /// today.
+  void filterLifetime() {
+    fromDate.value = PLATFORM_LIFETIME_START_DATE;
+    toDate.value = DateTime.now();
+    getFilteredBookings();
+  }
+
   void filterCurrentMonth() {
     final now = DateTime.now();
     final firstDayOfMonth = DateTime(now.year, now.month, 1);
@@ -327,8 +439,9 @@ class BookingHistoryController extends GetxController {
   }
 
   void sendReminderNotification() async {
+    // Admins never send callback / reminder notifications as a patient.
+    if (isAdmin.value) return;
     var appointment = selectedAppointment.value;
-    var doctorId = appointment?.doctorId ?? 0;
     var userId = appointment?.userId ?? 0;
     final doctor = appointment?.aDoctor();
     final patient = appointment?.aPatient();
@@ -339,17 +452,24 @@ class BookingHistoryController extends GetxController {
         : DateFormat('MMM d, yyyy').format(parsedDate);
 
     if (isDoctorTypeUser(userModelSupabase) == false) {
+      // Push goes to the doctor's user id. bookings.doctorId already holds
+      // doctor.userId; the snapshot's userId is preferred when present.
+      final snapshotDoctorUserId = doctor?.userId ?? 0;
+      final doctorUserId = snapshotDoctorUserId > 0
+          ? snapshotDoctorUserId
+          : appointment.doctorId;
       await supabaseController.sentNotification(
-        doctorId,
+        doctorUserId,
+        'Patient callback request',
         '${patient?.name ?? 'A patient'} has requested a callback about their '
             'appointment scheduled for $appointmentDate at '
             '${timeSlot?.time ?? 'the scheduled time'}.',
-        'Patient callback request',
       );
     } else {
-      final isOnline = appointment?.isOnlineSession == true;
+      final isOnline = appointment.isOnlineSession == true;
       await supabaseController.sentNotification(
         userId,
+        isOnline ? 'Join your online session' : 'Appointment reminder',
         isOnline
             ? 'Your online session with ${doctor?.name ?? 'your doctor'} is on '
                   '$appointmentDate at ${timeSlot?.time ?? 'the scheduled time'}. '
@@ -358,7 +478,6 @@ class BookingHistoryController extends GetxController {
                   'for $appointmentDate at '
                   '${timeSlot?.time ?? 'the scheduled time'}. This is a reminder from '
                   'your doctor.',
-        isOnline ? 'Join your online session' : 'Appointment reminder',
       );
     }
     final recipient = isDoctorTypeUser(userModelSupabase)

@@ -1,10 +1,17 @@
-import 'package:get/get_navigation/src/routes/get_route.dart';
+import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 import 'package:physio_connect/route/route_guards.dart';
-import 'package:physio_connect/services/letter_head_service.dart';
 import 'package:physio_connect/ui/dashboard/dashboard_binding.dart';
 import 'package:physio_connect/ui/dashboard/doctor_dashboard_screen.dart';
 import 'package:physio_connect/ui/signUp/signup_binding.dart';
 
+import '../ui/admin/admin_catalog_screen.dart';
+import '../ui/admin/admin_dashboard_screen.dart';
+import '../ui/admin/admin_doctor_commission_screen.dart';
+import '../ui/admin/admin_doctors_screen.dart';
+import '../ui/admin/admin_management_hub_screen.dart';
+import '../ui/admin/admin_ops_screen.dart';
+import '../ui/admin/admin_users_screen.dart';
 import '../ui/book_session/booking_session_bindings.dart';
 import '../ui/book_session/confirmation_screen.dart';
 import '../ui/book_session/date_time_screen.dart';
@@ -50,6 +57,41 @@ class AppPage {
   static const String doctorProfile = '/doctor-profile';
   static const String generatePrescription = '/generate-prescription';
   static const String manageTimeSlot = '/manage-time-slot';
+
+  // Admin
+  static const String adminOverview = '/admin-overview';
+  static const String adminCommissions = '/admin-commissions';
+  static const String adminBookings = '/admin-bookings';
+  static const String adminManage = '/admin-manage';
+  static const String adminOps = '/admin-ops';
+  static const String adminDoctors = '/admin-doctors';
+  static const String adminUsers = '/admin-users';
+  static const String adminCatalog = '/admin-catalog';
+
+  /// Ops queue on one tab: 'payments', 'meet', 'payouts' or 'ratings'.
+  static String adminOpsFor({required String tab}) => '$adminOps?tab=$tab';
+
+  /// Catalog on one tab: 'cities', 'areas', 'sessions' or 'slots'.
+  static String adminCatalogFor({required String tab}) =>
+      '$adminCatalog?tab=$tab';
+
+  /// Bookings of one doctor (`doctor.userId`) for a date range, e.g.
+  /// `/admin-bookings?doctorUserId=8&from=2026-11-01&to=2026-11-28`.
+  /// Refresh-safe on web: all filters are in the URL.
+  static String adminDoctorBookingsFor({
+    required int doctorUserId,
+    required DateTime from,
+    required DateTime to,
+    String? title,
+  }) {
+    final query = <String, String>{
+      'doctorUserId': doctorUserId.toString(),
+      'from': DateFormat('yyyy-MM-dd').format(from),
+      'to': DateFormat('yyyy-MM-dd').format(to),
+    };
+    if (title != null && title.trim().isNotEmpty) query['title'] = title.trim();
+    return Uri(path: adminBookings, queryParameters: query).toString();
+  }
 
   /// URL of one booking, e.g. `/booking-detail?id=42` (refresh-safe on web).
   static String bookingDetailFor(int bookingId) =>
@@ -164,6 +206,52 @@ class AppPage {
     GetPage(
       name: AppPage.userProfile, page: () => ProfileAboutUsScreen(),
       middlewares: [AuthGuard()],
+    ),
+
+    // Admin
+    GetPage(
+      name: AppPage.adminOverview,
+      page: () => const AdminDashboardScreen(),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminCommissions,
+      page: () => const AdminDoctorCommissionScreen(),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminBookings,
+      page: () => BookingHistoryScreen.fromAdminQuery(Get.parameters),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminManage,
+      page: () => const AdminManagementHubScreen(),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminOps,
+      page: () => AdminOpsScreen(
+        initialTab: Get.parameters['tab'] ?? 'payments',
+      ),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminDoctors,
+      page: () => const AdminDoctorsScreen(),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminUsers,
+      page: () => const AdminUsersScreen(),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminCatalog,
+      page: () => AdminCatalogScreen(
+        initialTab: Get.parameters['tab'] ?? 'cities',
+      ),
+      middlewares: [AuthGuard(), AdminGuard()],
     ),
     GetPage(
       name: AppPage.doctors,

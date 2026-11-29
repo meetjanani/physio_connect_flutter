@@ -213,18 +213,32 @@ class AppTheme {
 
       // Switch Theme
       switchTheme: SwitchThemeData(
-        thumbColor: MaterialStateProperty.resolveWith((states) {
-          if (states.contains(MaterialState.selected)) {
+        // Off: grey thumb on a light, outlined track, so it still reads as a
+        // switch (the thumb used to be the same grey as the track).
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return states.contains(WidgetState.selected)
+                ? AppColors.medicalBlue.withValues(alpha: 0.4)
+                : AppColors.textMuted.withValues(alpha: 0.5);
+          }
+          if (states.contains(WidgetState.selected)) {
             return AppColors.medicalBlue;
           }
-          return Colors.grey.shade300;
+          return AppColors.textMuted;
         }),
-        trackColor: MaterialStateProperty.resolveWith((states) {
-          if (states.contains(MaterialState.selected)) {
-            return AppColors.medicalBlue.withOpacity(0.3);
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.medicalBlue.withValues(alpha: 0.3);
           }
-          return Colors.grey.shade300;
+          return const Color(0xFFF3F4F6);
         }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.transparent;
+          }
+          return const Color(0xFFD1D5DB);
+        }),
+        trackOutlineWidth: const WidgetStatePropertyAll(1.5),
       ),
 
       // Checkbox Theme

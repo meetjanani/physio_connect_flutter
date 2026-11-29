@@ -15,6 +15,7 @@ import '../../utils/units_extensions.dart';
 import '../doctors/doctor_directory_card.dart';
 import '../doctors/doctor_directory_controller.dart';
 import '../booking_history/online_session_actions.dart';
+import '../../services/push/web_push_banner.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -56,6 +57,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const WebPushBanner(),
                         Container(
                           width: double.infinity,
                           padding: EdgeInsets.all(

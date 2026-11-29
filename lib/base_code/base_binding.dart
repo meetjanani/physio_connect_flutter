@@ -1,5 +1,6 @@
 
 import 'package:get/get.dart';
+import 'package:physio_connect/supabase/admin_supabase_controller.dart';
 import 'package:physio_connect/supabase/supabase_controller.dart';
 
 import '../supabase/firebase_auth_controller.dart';
@@ -12,6 +13,7 @@ class BaseBinding extends Bindings {
   void dependencies() {
     Get.lazyPut(() => FirebaseAuthController());
     Get.lazyPut(() => SupabaseController());
+    Get.lazyPut(() => AdminSupabaseController(), fenix: true);
     Get.lazyPut(() => DatabaseSchema());
     Get.lazyPut<SecureStorageRepository>(
           () => SecureStorageRepository(),
@@ -29,6 +31,7 @@ class AppBinding extends Bindings {
   void dependencies() {
     Get.lazyPut(() => FirebaseAuthController(), fenix: true);
     Get.lazyPut(() => SupabaseController(), fenix: true);
+    Get.lazyPut(() => AdminSupabaseController(), fenix: true);
     Get.lazyPut(() => DatabaseSchema(), fenix: true);
     Get.lazyPut<SecureStorageRepository>(
       () => SecureStorageRepository(),

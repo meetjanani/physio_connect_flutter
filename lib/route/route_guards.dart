@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
 import '../ui/book_session/booking_controller.dart';
+import '../utils/constants.dart';
 import 'route_module.dart';
 
 /// Sends signed-out visitors to the login page.
@@ -55,5 +56,37 @@ class RequiresQueryGuard extends GetMiddleware {
     final value = Uri.tryParse(route ?? '')?.queryParameters[queryKey];
     if (value != null && value.trim().isNotEmpty) return null;
     return RouteSettings(name: fallback);
+  }
+}
+
+/// Keeps admin pages for admins. Runs after [AuthGuard].
+///
+/// Route guards are synchronous and the saved user profile is read
+/// asynchronously, so this checks the signed-in Firebase phone number
+/// against [ADMIN_MOBILE_LIST], plus the role resolved in this session by
+/// [markAdminSession] (covers `users.userType = 'admin'` accounts). Admin
+/// screens also check the role themselves.
+class AdminGuard extends GetMiddleware {
+  AdminGuard() : super(priority: 1);
+
+  static bool _sessionIsAdmin = false;
+
+  /// Called once the signed-in user's profile is loaded.
+  static void markAdminSession(bool isAdmin) {
+    _sessionIsAdmin = isAdmin;
+  }
+
+  static bool get currentUserIsAdmin {
+    if (_sessionIsAdmin) return true;
+    final phone = (FirebaseAuth.instance.currentUser?.phoneNumber ?? '')
+        .replaceAll(' ', '')
+        .trim();
+    return phone.isNotEmpty && ADMIN_MOBILE_LIST.contains(phone);
+  }
+
+  @override
+  RouteSettings? redirect(String? route) {
+    if (currentUserIsAdmin) return null;
+    return const RouteSettings(name: AppPage.dashboardScreen);
   }
 }

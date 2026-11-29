@@ -98,12 +98,18 @@ class OnlineSessionActions extends StatelessWidget {
 
   Future<void> _openWhatsApp() async {
     String? phone;
-    if (isDoctor) {
-      phone = booking.aPatient().mobileNumber;
-    } else {
-      final doctorUserId = booking.aDoctor().userId ?? booking.doctorId;
-      final user = await SupabaseController.to.getUserById(doctorUserId);
-      phone = user?.mobileNumber;
+    try {
+      if (isDoctor) {
+        phone = booking.aPatient().mobileNumber;
+      } else {
+        final doctorUserId = booking.aDoctor().userId ?? booking.doctorId;
+        final user = await SupabaseController.to.getUserById(doctorUserId);
+        phone = user?.mobileNumber;
+      }
+    } catch (_) {
+      // Bad JSON snapshot or lookup failure: fall through to the
+      // "could not open WhatsApp" message below.
+      phone = null;
     }
     final opened = await OnlineSession.launchWhatsApp(
       phone,
