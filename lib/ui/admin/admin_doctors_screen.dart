@@ -302,6 +302,9 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
   List<_Option> _timeSlots = [];
   List<_Option> _areas = [];
 
+  /// Areas whose `area.doctorId` is this doctor (what patients see).
+  List<String> _bookingFlowAreas = [];
+
   bool _loading = true;
   bool _saving = false;
 
@@ -346,7 +349,9 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
     final List<_Option> sessionTypes = [];
     final List<_Option> timeSlots = [];
     final List<_Option> areas = [];
+    final List<String> bookingFlowAreas = [];
     final Set<int> linkedAreas = {};
+    final int doctorTableId = widget.doctor?.id ?? 0;
     UserModelSupabase? linkedUser;
 
     try {
@@ -377,18 +382,21 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
       for (final row in rows) {
         final id = int.tryParse('${row[DatabaseSchema.areaId]}') ?? 0;
         if (id <= 0) continue;
-        areas.add(
-          _Option(
-            id,
-            '${row[DatabaseSchema.areaName] ?? 'Area #$id'}',
-            active: row[DatabaseSchema.areaIsActive] != false,
-          ),
+        final areaActive = row[DatabaseSchema.areaIsActive] != false;
+        final areaLabel = '${row[DatabaseSchema.areaName] ?? 'Area #$id'}';
+        areas.add(_Option(id, areaLabel, active: areaActive));
+        final areaDoctorId = int.tryParse(
+          '${row[DatabaseSchema.areaDoctorId]}',
         );
+        if (doctorTableId > 0 && areaDoctorId == doctorTableId) {
+          bookingFlowAreas.add(
+            areaActive ? areaLabel : '$areaLabel (inactive)',
+          );
+        }
       }
     } catch (_) {
       showErrorSnackbar('Could not load service areas.');
     }
-    final doctorTableId = widget.doctor?.id ?? 0;
     if (doctorTableId > 0) {
       try {
         final links = await _admin.getDoctorServiceAreaLinks(doctorTableId);
@@ -413,6 +421,7 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
       _sessionTypes = sessionTypes;
       _timeSlots = timeSlots;
       _areas = areas;
+      _bookingFlowAreas = bookingFlowAreas;
       _areaIds.addAll(linkedAreas);
       _linkedUser = linkedUser;
       _loading = false;
@@ -616,13 +625,44 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
         options: _timeSlots,
         selected: _timeSlotIds,
       ),
+      adminSectionTitle(
+        'Areas in the booking flow (${_bookingFlowAreas.length})',
+        subtitle:
+            'Areas whose doctor is set to this doctor (area.doctorId). '
+            'Patients booking in these areas see this doctor. Change them in '
+            'Manage → Cities & Areas → Areas.',
+      ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+        child: _isNew
+            ? Text(
+                'Save the doctor first, then assign areas to it.',
+                style: GoogleFonts.inter(
+                  textStyle: const TextStyle(color: AppColors.textMuted),
+                ),
+              )
+            : _bookingFlowAreas.isEmpty
+            ? Text(
+                'No area is assigned to this doctor yet.',
+                style: GoogleFonts.inter(
+                  textStyle: const TextStyle(color: AppColors.warningDark),
+                ),
+              )
+            : Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final label in _bookingFlowAreas)
+                    adminBadge(label, AppColors.wellnessGreenDark),
+                ],
+              ),
+      ),
       _buildChipSection(
         title: 'Service areas (doctor_service_areas)',
         subtitle:
-            'Saved as doctor_service_areas links (doctor.id ↔ area). Note: '
-            'the current patient booking flow and doctor profile page read '
-            'area.doctorId instead, so these links do not change what '
-            'patients see yet.',
+            'Saved as doctor_service_areas links (doctor.id ↔ area). The '
+            'current booking flow does not read these yet; use the booking '
+            'flow areas above for what patients see.',
         options: _areas,
         selected: _areaIds,
       ),

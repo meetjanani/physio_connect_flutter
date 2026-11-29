@@ -12,7 +12,7 @@ import '../../utils/view_extension.dart';
 import 'admin_widgets.dart';
 
 /// Kinds of form field used by the catalog editor.
-enum _FieldKind { text, multiline, number, toggle, city, mode }
+enum _FieldKind { text, multiline, number, toggle, city, mode, doctor }
 
 /// One editable column of a catalog table (existing columns only).
 class _CatalogField {
@@ -101,6 +101,13 @@ const List<_CatalogTable> _catalogTables = [
         'City',
         _FieldKind.city,
         required: true,
+      ),
+      // area.doctorId holds doctor.id. This is the link the patient booking
+      // flow and the doctor profile page read.
+      _CatalogField(
+        DatabaseSchema.areaDoctorId,
+        'Doctor serving this area',
+        _FieldKind.doctor,
       ),
       _CatalogField(
         DatabaseSchema.areaOrderBy,
@@ -205,6 +212,9 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
   final Map<String, String> _errors = {};
   bool _loading = true;
 
+  /// doctor.id -> name (inactive doctors marked), for area.doctorId.
+  Map<int, String> _doctorNames = {};
+
   /// City id -> name, for the area list and the area editor.
   Map<int, String> get _cityNames {
     final Map<int, String> names = {};
@@ -226,7 +236,26 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
     for (final table in _catalogTables) {
       await _loadTable(table, notify: false);
     }
+    await _loadDoctorNames();
     if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _loadDoctorNames() async {
+    try {
+      final doctors = await _admin.getAllDoctorsForAdmin();
+      final Map<int, String> names = {};
+      for (final doctor in doctors) {
+        final id = doctor.id ?? 0;
+        if (id <= 0) continue;
+        final name = (doctor.name ?? '').trim();
+        names[id] =
+            '${name.isEmpty ? 'Doctor #$id' : name}'
+            '${doctor.isActive == false ? ' (inactive)' : ''}';
+      }
+      _doctorNames = names;
+    } catch (_) {
+      showErrorSnackbar('Could not load doctors for the area editor.');
+    }
   }
 
   Future<void> _loadTable(_CatalogTable table, {bool notify = true}) async {
@@ -245,7 +274,12 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
 
   Future<void> _edit(_CatalogTable table, Map<String, dynamic>? row) async {
     final values = await Get.dialog<Map<String, dynamic>>(
-      _CatalogEditDialog(table: table, row: row, cityNames: _cityNames),
+      _CatalogEditDialog(
+        table: table,
+        row: row,
+        cityNames: _cityNames,
+        doctorNames: _doctorNames,
+      ),
     );
     if (values == null) return;
     try {
@@ -404,6 +438,12 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
       final cityId = int.tryParse('${row[DatabaseSchema.areaCityStateId]}');
       final cityName = cityId == null ? '' : (cityNames[cityId] ?? '');
       details.add(cityName.isEmpty ? 'City #${cityId ?? '-'}' : cityName);
+      final doctorId = int.tryParse('${row[DatabaseSchema.areaDoctorId]}');
+      if (doctorId == null || doctorId <= 0) {
+        details.add('No doctor');
+      } else {
+        details.add(_doctorNames[doctorId] ?? 'Doctor #$doctorId');
+      }
     }
     if (table.key == 'sessions') {
       details.add('₹${row[DatabaseSchema.sessionTypePrice] ?? '-'}');
@@ -461,11 +501,13 @@ class _CatalogEditDialog extends StatefulWidget {
     required this.table,
     required this.row,
     required this.cityNames,
+    required this.doctorNames,
   });
 
   final _CatalogTable table;
   final Map<String, dynamic>? row;
   final Map<int, String> cityNames;
+  final Map<int, String> doctorNames;
 
   @override
   State<_CatalogEditDialog> createState() => _CatalogEditDialogState();
@@ -490,6 +532,10 @@ class _CatalogEditDialogState extends State<_CatalogEditDialog> {
         _picks[field.column] = (id != null && widget.cityNames.containsKey(id))
             ? id
             : null;
+      } else if (field.kind == _FieldKind.doctor) {
+        // 0 = no doctor. An id missing from the list is kept as it is.
+        final id = int.tryParse('${value ?? ''}');
+        _picks[field.column] = (id != null && id > 0) ? id : 0;
       } else if (field.kind == _FieldKind.mode) {
         final mode = '${value ?? ''}'.trim();
         _picks[field.column] = mode.isEmpty ? _sessionModes.first : mode;
@@ -520,6 +566,10 @@ class _CatalogEditDialogState extends State<_CatalogEditDialog> {
         case _FieldKind.city:
         case _FieldKind.mode:
           values[field.column] = _picks[field.column];
+          break;
+        case _FieldKind.doctor:
+          final id = (_picks[field.column] as int?) ?? 0;
+          values[field.column] = id > 0 ? id : null;
           break;
         case _FieldKind.number:
           final raw = _text[field.column]!.text.trim();
@@ -601,6 +651,42 @@ class _CatalogEditDialogState extends State<_CatalogEditDialog> {
                 ? (value) => value == null ? 'Pick a city' : null
                 : null,
             onChanged: (value) => setState(() => _picks[field.column] = value),
+          ),
+        );
+      case _FieldKind.doctor:
+        final selected = (_picks[field.column] as int?) ?? 0;
+        final List<DropdownMenuItem<int>> doctorItems = [
+          const DropdownMenuItem<int>(value: 0, child: Text('No doctor')),
+        ];
+        widget.doctorNames.forEach((id, name) {
+          doctorItems.add(
+            DropdownMenuItem<int>(
+              value: id,
+              child: Text(name, overflow: TextOverflow.ellipsis),
+            ),
+          );
+        });
+        if (selected > 0 && !widget.doctorNames.containsKey(selected)) {
+          doctorItems.add(
+            DropdownMenuItem<int>(
+              value: selected,
+              child: Text('Doctor #$selected (not found)'),
+            ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: DropdownButtonFormField<int>(
+            initialValue: selected,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: field.label,
+              helperText: 'Patients booking in this area see this doctor.',
+              border: const OutlineInputBorder(),
+            ),
+            items: doctorItems,
+            onChanged: (value) =>
+                setState(() => _picks[field.column] = value ?? 0),
           ),
         );
       case _FieldKind.mode:
