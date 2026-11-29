@@ -1,14 +1,12 @@
-import 'package:flutter/foundation.dart';
 
 
-import 'package:firebase_messaging/firebase_messaging.dart';
+import '../../services/push/push_notification_service.dart';
 import 'package:get/get.dart';
 import 'package:physio_connect/supabase/supabase_controller.dart';
 import 'package:physio_connect/utils/view_extension.dart';
 
 import '../../model/bookings_model.dart';
 import '../../model/user_model_supabase.dart';
-import '../../utils/app_shared_preference.dart';
 import '../../utils/constants.dart';
 
 class DashboardController extends GetxController {
@@ -30,19 +28,11 @@ class DashboardController extends GetxController {
 
   Future<void> fetchFirebaseToken() async {
     userModelSupabase = await UserModelSupabase.getFromSecureStorage();
-    // Push notifications are mobile-only (no service worker / VAPID key on
-    // the website); getToken() throws there and would skip the rest of init.
-    if (kIsWeb) return;
-    final messaging = FirebaseMessaging.instance;
-    String? token = await messaging.getToken();
-    if(token != null && ((userModelSupabase?.id ?? 0) > 0) && userModelSupabase?.firebaseToken != token) {
-      userModelSupabase?.firebaseToken = token;
-      userModelSupabase?.saveToSecureStorage();
-    }
-    print('Firebase Token=$token');
-    updateFirebaseToken(token.toString());
-    await supabaseController.updateFirebaseToken(
-        userModelSupabase?.id ?? 0, token.toString());
+    // Registers this device (Android app, or this browser once the user has
+    // allowed notifications) so the user's pushes reach it.
+    await PushNotificationService.instance.registerForUser(
+      userModelSupabase?.id ?? 0,
+    );
   }
 
   // Loads linked doctor row for role-specific screens.

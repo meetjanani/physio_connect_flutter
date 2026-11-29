@@ -40,6 +40,9 @@ bool isAdminTypeUser(UserModelSupabase? user) {
   return type == UserType.admin.name;
 }
 
+/// Start of the admin "Lifetime" date filter (first day of platform data).
+final DateTime PLATFORM_LIFETIME_START_DATE = DateTime(2025, 1, 1);
+
 /// Platform share used when a paid booking has no stored split
 /// (doctor gets [DEFAULT_DOCTOR_PERCENTAGE_SPLIT]%).
 const int DEFAULT_DOCTOR_PERCENTAGE_SPLIT = 85;

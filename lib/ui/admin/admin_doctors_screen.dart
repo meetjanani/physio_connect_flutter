@@ -48,7 +48,9 @@ class _AdminDoctorsScreenState extends State<AdminDoctorsScreen> {
   bool _loading = true;
   String? _error;
   List<DoctorModel> _doctors = [];
-  Map<int, int> _areaCounts = {};
+
+  /// Booking-flow areas (area.doctorId) per doctor.id.
+  Map<int, AdminAreaCount> _areaCounts = {};
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
 
@@ -71,9 +73,9 @@ class _AdminDoctorsScreenState extends State<AdminDoctorsScreen> {
     });
     try {
       final doctors = await _admin.getAllDoctorsForAdmin();
-      Map<int, int> counts = {};
+      Map<int, AdminAreaCount> counts = {};
       try {
-        counts = await _admin.getActiveServiceAreaCounts();
+        counts = await _admin.getBookingFlowAreaCounts();
       } catch (_) {
         // Counts are informational only.
       }
@@ -176,7 +178,11 @@ class _AdminDoctorsScreenState extends State<AdminDoctorsScreen> {
     final userId = doctor.userId ?? 0;
     final slotCount = parseIdCsv(doctor.timeSlotId).length;
     final sessionCount = parseIdCsv(doctor.sessionTypeId).length;
-    final areaCount = _areaCounts[doctor.id ?? 0] ?? 0;
+    final areaCount = _areaCounts[doctor.id ?? 0];
+    final activeAreas = areaCount?.active ?? 0;
+    final inactiveAreas = areaCount?.inactive ?? 0;
+    String areaText = '$activeAreas ${activeAreas == 1 ? 'area' : 'areas'}';
+    if (inactiveAreas > 0) areaText += ' (+$inactiveAreas inactive)';
     final name = (doctor.name ?? '').trim();
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -237,7 +243,7 @@ class _AdminDoctorsScreenState extends State<AdminDoctorsScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                '$areaCount areas · '
+                '$areaText · '
                 '${slotCount == 0 ? 'all' : slotCount} slots · '
                 '${sessionCount == 0 ? 'all' : sessionCount} session types',
                 style: GoogleFonts.inter(

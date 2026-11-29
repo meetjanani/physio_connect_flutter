@@ -421,6 +421,14 @@ class BookingHistoryController extends GetxController {
     getFilteredBookings();
   }
 
+  /// Admin only: whole platform history, [PLATFORM_LIFETIME_START_DATE] to
+  /// today.
+  void filterLifetime() {
+    fromDate.value = PLATFORM_LIFETIME_START_DATE;
+    toDate.value = DateTime.now();
+    getFilteredBookings();
+  }
+
   void filterCurrentMonth() {
     final now = DateTime.now();
     final firstDayOfMonth = DateTime(now.year, now.month, 1);
@@ -434,7 +442,6 @@ class BookingHistoryController extends GetxController {
     // Admins never send callback / reminder notifications as a patient.
     if (isAdmin.value) return;
     var appointment = selectedAppointment.value;
-    var doctorId = appointment?.doctorId ?? 0;
     var userId = appointment?.userId ?? 0;
     final doctor = appointment?.aDoctor();
     final patient = appointment?.aPatient();
@@ -445,17 +452,24 @@ class BookingHistoryController extends GetxController {
         : DateFormat('MMM d, yyyy').format(parsedDate);
 
     if (isDoctorTypeUser(userModelSupabase) == false) {
+      // Push goes to the doctor's user id. bookings.doctorId already holds
+      // doctor.userId; the snapshot's userId is preferred when present.
+      final snapshotDoctorUserId = doctor?.userId ?? 0;
+      final doctorUserId = snapshotDoctorUserId > 0
+          ? snapshotDoctorUserId
+          : appointment.doctorId;
       await supabaseController.sentNotification(
-        doctorId,
+        doctorUserId,
+        'Patient callback request',
         '${patient?.name ?? 'A patient'} has requested a callback about their '
             'appointment scheduled for $appointmentDate at '
             '${timeSlot?.time ?? 'the scheduled time'}.',
-        'Patient callback request',
       );
     } else {
       final isOnline = appointment.isOnlineSession == true;
       await supabaseController.sentNotification(
         userId,
+        isOnline ? 'Join your online session' : 'Appointment reminder',
         isOnline
             ? 'Your online session with ${doctor?.name ?? 'your doctor'} is on '
                   '$appointmentDate at ${timeSlot?.time ?? 'the scheduled time'}. '
@@ -464,7 +478,6 @@ class BookingHistoryController extends GetxController {
                   'for $appointmentDate at '
                   '${timeSlot?.time ?? 'the scheduled time'}. This is a reminder from '
                   'your doctor.',
-        isOnline ? 'Join your online session' : 'Appointment reminder',
       );
     }
     final recipient = isDoctorTypeUser(userModelSupabase)

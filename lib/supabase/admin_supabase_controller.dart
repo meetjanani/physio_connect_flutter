@@ -69,6 +69,13 @@ class AdminCommissionSummary {
       (doctor?.razorpayAccountStatus ?? '').trim().toLowerCase() == 'active';
 }
 
+/// Number of areas assigned to one doctor (see
+/// [AdminSupabaseController.getBookingFlowAreaCounts]).
+class AdminAreaCount {
+  int active = 0;
+  int inactive = 0;
+}
+
 /// Admin-only Supabase queries and client-side aggregations.
 ///
 /// Plain table queries only (no RPC functions, no schema changes). Shared
@@ -599,22 +606,24 @@ class AdminSupabaseController {
     return List<Map<String, dynamic>>.from(response);
   }
 
-  /// Active service-area count per `doctor.id`.
-  Future<Map<int, int>> getActiveServiceAreaCounts() async {
+  /// Areas assigned to each doctor through `area.doctorId` (= `doctor.id`),
+  /// the link the patient booking flow reads. Keyed by `doctor.id`; counts
+  /// every area, active and inactive, like the doctor edit screen.
+  Future<Map<int, AdminAreaCount>> getBookingFlowAreaCounts() async {
     final response = await supabaseClient
-        .from(DatabaseSchema.doctorServiceAreasTable)
-        .select(
-          '${DatabaseSchema.doctorServiceAreasDoctorId},'
-          '${DatabaseSchema.doctorServiceAreasIsActive}',
-        )
-        .eq(DatabaseSchema.doctorServiceAreasIsActive, true);
-    final Map<int, int> counts = {};
+        .from(DatabaseSchema.areaTable)
+        .select('${DatabaseSchema.areaDoctorId},${DatabaseSchema.areaIsActive}')
+        .not(DatabaseSchema.areaDoctorId, 'is', null);
+    final Map<int, AdminAreaCount> counts = {};
     for (final row in response) {
-      final doctorId =
-          int.tryParse('${row[DatabaseSchema.doctorServiceAreasDoctorId]}') ??
-          0;
+      final doctorId = int.tryParse('${row[DatabaseSchema.areaDoctorId]}') ?? 0;
       if (doctorId <= 0) continue;
-      counts[doctorId] = (counts[doctorId] ?? 0) + 1;
+      final count = counts.putIfAbsent(doctorId, () => AdminAreaCount());
+      if (row[DatabaseSchema.areaIsActive] == false) {
+        count.inactive++;
+      } else {
+        count.active++;
+      }
     }
     return counts;
   }

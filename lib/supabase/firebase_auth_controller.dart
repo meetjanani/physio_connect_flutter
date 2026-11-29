@@ -10,6 +10,7 @@ import '../model/user_model_supabase.dart';
 import '../ui/logIn/otp_bottomsheet.dart';
 import '../utils/app_shared_preference.dart';
 import '../utils/database_schema.dart';
+import '../services/push/push_notification_service.dart';
 
 class FirebaseAuthController extends GetxController {
   static FirebaseAuthController get to => Get.find();
@@ -50,6 +51,13 @@ class FirebaseAuthController extends GetxController {
   }
 
   Future<void> signOutUser({navigateUser = false}) async {
+    // Stop this device getting the signed-out user's notifications. Bounded
+    // so a slow network never blocks logout.
+    try {
+      await PushNotificationService.instance.unregister().timeout(
+        const Duration(seconds: 4),
+      );
+    } catch (_) {}
     FirebaseAuth.instance.signOut();
     if (navigateUser) Get.offNamed(AppPage.loginScreen);
   }

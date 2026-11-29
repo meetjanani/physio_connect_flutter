@@ -273,6 +273,11 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                   'This month',
                   () => controller.filterCurrentMonth(),
                 ),
+                if (controller.isAdmin.value)
+                  _buildQuickFilterChip(
+                    'Lifetime',
+                    () => controller.filterLifetime(),
+                  ),
               ],
             ),
           ),

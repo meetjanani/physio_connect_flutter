@@ -77,6 +77,8 @@
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
+  <!-- Needed for iPhone web push: the site must run from the Home Screen. -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="PhysioConnect">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
@@ -138,6 +140,8 @@
       setTimeout(function () { el.remove(); }, 300);
     });
   </script>
+  <!-- Push notification helpers (permission prompt, foreground alerts). -->
+  <script src="push_bridge.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

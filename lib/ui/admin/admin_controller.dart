@@ -29,7 +29,7 @@ class AdminController extends GetxController {
   final fromDate = DateTime(DateTime.now().year, DateTime.now().month, 1).obs;
   final toDate = DateTime.now().obs;
 
-  /// 'today', '7', '30', 'month' or '' (custom range).
+  /// 'today', '7', '30', 'month', 'lifetime' or '' (custom range).
   final selectedQuickFilter = 'month'.obs;
 
   final RxList<BookingsModel> bookings = <BookingsModel>[].obs;
@@ -167,6 +167,14 @@ class AdminController extends GetxController {
     toDate.value = now;
     fromDate.value = now.subtract(Duration(days: days));
     selectedQuickFilter.value = days.toString();
+    loadData();
+  }
+
+  /// Whole platform history: [PLATFORM_LIFETIME_START_DATE] to today.
+  void filterLifetime() {
+    fromDate.value = PLATFORM_LIFETIME_START_DATE;
+    toDate.value = DateTime.now();
+    selectedQuickFilter.value = 'lifetime';
     loadData();
   }
 

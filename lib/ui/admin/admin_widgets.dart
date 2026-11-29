@@ -160,6 +160,11 @@ class AdminDateRangeFilter extends StatelessWidget {
                   selected: controller.selectedQuickFilter.value == 'month',
                   onTap: controller.filterCurrentMonth,
                 ),
+                adminFilterChip(
+                  label: 'Lifetime',
+                  selected: controller.selectedQuickFilter.value == 'lifetime',
+                  onTap: controller.filterLifetime,
+                ),
               ],
             ),
           ),
