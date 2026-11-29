@@ -12,7 +12,6 @@ import 'package:physio_connect/base_code/base_binding.dart';
 import 'package:physio_connect/firebase_web_options.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/services/push/push_notification_service.dart';
-import 'package:physio_connect/ui/splash_screen.dart';
 import 'package:physio_connect/services/app_analytics.dart';
 import 'package:physio_connect/services/appointment_reminder_service.dart';
 import 'package:physio_connect/utils/theme/app_theme.dart';

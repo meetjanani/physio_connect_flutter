@@ -841,7 +841,7 @@ class SupabaseController {
         .limit(1);
     if (response.isNotEmpty) {
       var doctor = DoctorModel.fromJson(response.first);
-      doctor?.saveToSecureStorage();
+      doctor.saveToSecureStorage();
       return doctor;
     } else {
       return null;

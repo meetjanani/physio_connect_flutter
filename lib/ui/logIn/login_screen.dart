@@ -9,7 +9,6 @@ import 'package:physio_connect/utils/field_validations.dart';
 import '../../custom_widget/custom_button.dart';
 import '../../custom_widget/custom_text_field.dart';
 import '../../custom_widget/physio_connect_logo.dart';
-import '../../utils/enum.dart';
 import '../../utils/theme/app_colors.dart';
 
 class LoginScreen extends StatefulWidget {

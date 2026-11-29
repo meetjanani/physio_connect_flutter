@@ -195,18 +195,17 @@ class SessionTypeScreen extends StatelessWidget {
                       ],
                     ),
                     SizedBox(height: 8),
-                    if (session.description != null)
-                      Text(
-                        session.description,
-                        style: GoogleFonts.inter(
-                          textStyle: TextStyle(
-                            fontSize: 14,
-                            color: AppColors.textSecondary,
-                          ),
+                    Text(
+                      session.description,
+                      style: GoogleFonts.inter(
+                        textStyle: TextStyle(
+                          fontSize: 14,
+                          color: AppColors.textSecondary,
                         ),
-                        maxLines: 10,
-                        overflow: TextOverflow.visible,
                       ),
+                      maxLines: 10,
+                      overflow: TextOverflow.visible,
+                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [

@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:physio_connect/utils/app_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -301,7 +300,7 @@ class _ServiceAreaScreenState extends State<ServiceAreaScreen> {
                                                     doctor!.id ?? 0,
                                                   ),
                                                   arguments: {
-                                                    'doctorId': doctor!.id,
+                                                    'doctorId': doctor.id,
                                                     'preview': doctor,
                                                     'areaId': area.id,
                                                     'cityId': city.id,

@@ -3,7 +3,6 @@
 import '../../services/push/push_notification_service.dart';
 import 'package:get/get.dart';
 import 'package:physio_connect/supabase/supabase_controller.dart';
-import 'package:physio_connect/utils/view_extension.dart';
 
 import '../../model/bookings_model.dart';
 import '../../model/user_model_supabase.dart';

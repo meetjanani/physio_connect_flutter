@@ -6,8 +6,6 @@ import 'package:physio_connect/ui/booking_history/session_booking_card.dart';
 import 'package:physio_connect/utils/common_appbar.dart';
 import 'package:physio_connect/utils/theme/app_colors.dart';
 
-import '../../model/bookings_model.dart';
-import '../../route/route_module.dart';
 import '../../utils/view_extension.dart';
 import '../booking_history/booking_history_controller.dart';
 

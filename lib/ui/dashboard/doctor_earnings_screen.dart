@@ -5,7 +5,6 @@ import '../../model/doctor_model.dart';
 import '../../model/user_model_supabase.dart';
 import '../../supabase/supabase_controller.dart';
 import '../../utils/common_appbar.dart';
-import '../../utils/constants.dart';
 import '../../utils/theme/app_colors.dart';
 import '../../utils/theme/app_spacing.dart';
 
