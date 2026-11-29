@@ -593,19 +593,6 @@ class AdminSupabaseController {
     return int.tryParse('${inserted[DatabaseSchema.doctorId]}') ?? 0;
   }
 
-  /// `doctor_service_areas` rows (active and inactive) for one doctor.
-  /// [doctorTableId] is `doctor.id`, not `doctor.userId`.
-  Future<List<Map<String, dynamic>>> getDoctorServiceAreaLinks(
-    int doctorTableId,
-  ) async {
-    if (doctorTableId <= 0) return [];
-    final response = await supabaseClient
-        .from(DatabaseSchema.doctorServiceAreasTable)
-        .select('*')
-        .eq(DatabaseSchema.doctorServiceAreasDoctorId, doctorTableId);
-    return List<Map<String, dynamic>>.from(response);
-  }
-
   /// Areas assigned to each doctor through `area.doctorId` (= `doctor.id`),
   /// the link the patient booking flow reads. Keyed by `doctor.id`; counts
   /// every area, active and inactive, like the doctor edit screen.
@@ -626,49 +613,6 @@ class AdminSupabaseController {
       }
     }
     return counts;
-  }
-
-  /// Makes the doctor's active service areas exactly [areaIds]. Existing
-  /// links are switched on/off instead of deleted, so history is kept.
-  Future<void> setDoctorServiceAreas(
-    int doctorTableId,
-    Set<int> areaIds,
-  ) async {
-    if (doctorTableId <= 0) return;
-    final links = await getDoctorServiceAreaLinks(doctorTableId);
-    final Set<int> linkedAreaIds = {};
-    for (final link in links) {
-      final linkId = int.tryParse(
-        '${link[DatabaseSchema.doctorServiceAreasId]}',
-      );
-      final areaId = int.tryParse(
-        '${link[DatabaseSchema.doctorServiceAreasServiceAreaId]}',
-      );
-      if (linkId == null || areaId == null) continue;
-      linkedAreaIds.add(areaId);
-      final shouldBeActive = areaIds.contains(areaId);
-      final isActive = link[DatabaseSchema.doctorServiceAreasIsActive] == true;
-      if (shouldBeActive != isActive) {
-        await supabaseClient
-            .from(DatabaseSchema.doctorServiceAreasTable)
-            .update({DatabaseSchema.doctorServiceAreasIsActive: shouldBeActive})
-            .eq(DatabaseSchema.doctorServiceAreasId, linkId);
-      }
-    }
-    final List<Map<String, dynamic>> newLinks = [];
-    for (final areaId in areaIds) {
-      if (linkedAreaIds.contains(areaId)) continue;
-      newLinks.add({
-        DatabaseSchema.doctorServiceAreasDoctorId: doctorTableId,
-        DatabaseSchema.doctorServiceAreasServiceAreaId: areaId,
-        DatabaseSchema.doctorServiceAreasIsActive: true,
-      });
-    }
-    if (newLinks.isNotEmpty) {
-      await supabaseClient
-          .from(DatabaseSchema.doctorServiceAreasTable)
-          .insert(newLinks);
-    }
   }
 
   // ---------------------------------------------------------------------------

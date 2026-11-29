@@ -261,16 +261,15 @@ class _AdminDoctorsScreenState extends State<AdminDoctorsScreen> {
   }
 }
 
-/// One selectable option (session type, time slot, area).
+/// One selectable option (session type, time slot).
 class _Option {
-  _Option(this.id, this.label, {this.active = true});
+  _Option(this.id, this.label);
   final int id;
   final String label;
-  final bool active;
 }
 
-/// Create (when [doctor] is null) or edit a doctor row, plus its
-/// `doctor_service_areas` links. Pops with `true` after a save.
+/// Create (when [doctor] is null) or edit a doctor row. Pops with `true`
+/// after a save. Areas are assigned through `area.doctorId` (Cities & Areas).
 class AdminDoctorEditScreen extends StatefulWidget {
   const AdminDoctorEditScreen({super.key, this.doctor});
 
@@ -302,11 +301,9 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
 
   final Set<int> _sessionTypeIds = {};
   final Set<int> _timeSlotIds = {};
-  final Set<int> _areaIds = {};
 
   List<_Option> _sessionTypes = [];
   List<_Option> _timeSlots = [];
-  List<_Option> _areas = [];
 
   /// Areas whose `area.doctorId` is this doctor (what patients see).
   List<String> _bookingFlowAreas = [];
@@ -354,9 +351,7 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
   Future<void> _loadOptions() async {
     final List<_Option> sessionTypes = [];
     final List<_Option> timeSlots = [];
-    final List<_Option> areas = [];
     final List<String> bookingFlowAreas = [];
-    final Set<int> linkedAreas = {};
     final int doctorTableId = widget.doctor?.id ?? 0;
     UserModelSupabase? linkedUser;
 
@@ -390,7 +385,6 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
         if (id <= 0) continue;
         final areaActive = row[DatabaseSchema.areaIsActive] != false;
         final areaLabel = '${row[DatabaseSchema.areaName] ?? 'Area #$id'}';
-        areas.add(_Option(id, areaLabel, active: areaActive));
         final areaDoctorId = int.tryParse(
           '${row[DatabaseSchema.areaDoctorId]}',
         );
@@ -403,20 +397,6 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
     } catch (_) {
       showErrorSnackbar('Could not load service areas.');
     }
-    if (doctorTableId > 0) {
-      try {
-        final links = await _admin.getDoctorServiceAreaLinks(doctorTableId);
-        for (final link in links) {
-          if (link[DatabaseSchema.doctorServiceAreasIsActive] != true) continue;
-          final areaId = int.tryParse(
-            '${link[DatabaseSchema.doctorServiceAreasServiceAreaId]}',
-          );
-          if (areaId != null && areaId > 0) linkedAreas.add(areaId);
-        }
-      } catch (_) {
-        showErrorSnackbar('Could not load this doctor\'s service areas.');
-      }
-    }
     if (_userId > 0) {
       try {
         linkedUser = await _admin.getUserByIdForAdmin(_userId);
@@ -426,9 +406,7 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
     setState(() {
       _sessionTypes = sessionTypes;
       _timeSlots = timeSlots;
-      _areas = areas;
       _bookingFlowAreas = bookingFlowAreas;
-      _areaIds.addAll(linkedAreas);
       _linkedUser = linkedUser;
       _loading = false;
     });
@@ -479,7 +457,6 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
       if (doctorTableId <= 0) {
         throw StateError('The doctor was saved but no id came back.');
       }
-      await _admin.setDoctorServiceAreas(doctorTableId, _areaIds);
       if (_userId > 0 && _markUserAsDoctor) {
         await _admin.updateUserRole(
           userId: _userId,
@@ -663,15 +640,6 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
                 ],
               ),
       ),
-      _buildChipSection(
-        title: 'Service areas (doctor_service_areas)',
-        subtitle:
-            'Saved as doctor_service_areas links (doctor.id ↔ area). The '
-            'current booking flow does not read these yet; use the booking '
-            'flow areas above for what patients see.',
-        options: _areas,
-        selected: _areaIds,
-      ),
       const SizedBox(height: AppSpacing.md),
       ElevatedButton.icon(
         onPressed: _saving ? null : _save,
@@ -754,9 +722,7 @@ class _AdminDoctorEditScreenState extends State<AdminDoctorEditScreen> {
             children: [
               for (final option in options)
                 FilterChip(
-                  label: Text(
-                    option.active ? option.label : '${option.label} (inactive)',
-                  ),
+                  label: Text(option.label),
                   selected: selected.contains(option.id),
                   selectedColor: AppColors.medicalBlueLight,
                   checkmarkColor: AppColors.medicalBlueDark,
