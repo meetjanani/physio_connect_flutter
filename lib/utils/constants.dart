@@ -52,6 +52,10 @@ const int FREE_CANCEL_HOURS = 24;
 
 const String SUPPORT_WHATSAPP = '919510443624';
 const String SUPPORT_EMAIL = 'physioconnect.app@gmail.com';
+
+/// Terms of Service page (source: web/pages/terms.html).
+const String TERMS_OF_SERVICE_URL =
+    'https://physio-connect-app.web.app/pages/terms.html';
 const String APP_SHARE_MESSAGE =
     'Better movement starts with the right care. PhysioConnect connects you '
     'with trusted physiotherapists for personalized care at home. Share the '

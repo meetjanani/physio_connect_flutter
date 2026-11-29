@@ -43,6 +43,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Gradle / Flutter tool output (reports, Swift package caches)
+/android/build/
 
 # Firebase deploy cache
 .firebase/

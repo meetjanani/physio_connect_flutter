@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/ui/signUp/signup_controller.dart';
@@ -8,6 +9,7 @@ import 'package:physio_connect/utils/view_extension.dart';
 
 import '../../custom_widget/custom_button.dart';
 import '../../custom_widget/custom_text_field.dart';
+import '../../utils/constants.dart';
 import '../../utils/database_schema.dart';
 import '../../utils/theme/app_colors.dart';
 
@@ -163,9 +165,32 @@ class _SignupScreenState extends State<SignupScreen> {
           },
         ),
         Expanded(
-          child: Text(
-            'I have read and agree to the Terms & Conditions and Privacy Policy',
-            style: Theme.of(context).textTheme.bodyMedium,
+          child: Text.rich(
+            TextSpan(
+              style: Theme.of(context).textTheme.bodyMedium,
+              children: [
+                const TextSpan(text: 'I have read and agree to the '),
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.baseline,
+                  baseline: TextBaseline.alphabetic,
+                  child: InkWell(
+                    onTap: () => launchUrl(
+                      Uri.parse(TERMS_OF_SERVICE_URL),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    child: Text(
+                      'Terms of Service',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppColors.medicalBlue,
+                            decoration: TextDecoration.underline,
+                            decorationColor: AppColors.medicalBlue,
+                          ),
+                    ),
+                  ),
+                ),
+                const TextSpan(text: ' and Privacy Policy'),
+              ],
+            ),
           ),
         ),
       ],
