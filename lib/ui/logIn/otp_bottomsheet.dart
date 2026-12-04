@@ -60,51 +60,61 @@ class _OtpPageState extends State<OtpPage> {
                     const SizedBox(height: 10),
                     Text(
                       'Enter Verification Code',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.textSecondary,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
                       ),
-                      textAlign: TextAlign.center,
                     ),
                    /* text('Enter Verification Code', Colors.black, 22,
                         FontWeight.w800),*/
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 6),
                     Text(
-                      'Enter 6 digits OTP that you received on your phone. ',
+                      widget.phoneNumber.trim().isEmpty
+                          ? 'Enter the 6-digit code we sent to your phone.'
+                          : 'Enter the 6-digit code sent to ${widget.phoneNumber.trim()}',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: AppColors.textSecondary,
                       ),
-                      textAlign: TextAlign.center,
                     ),
                     /*text('Enter 6 digits OTP that you received on your phone. ',
                         hintTextColor, 14, FontWeight.w500),*/
-                    const SizedBox(height: 20),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                      child: OTPTextField(
+                    const SizedBox(height: 24),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                      // Size the six boxes to the space we actually have so
+                      // they never overflow on narrow phones.
+                      final available = constraints.maxWidth;
+                      final fieldWidth =
+                          ((available - 5 * 8) / 6).clamp(36.0, 52.0);
+                      return OTPTextField(
                         length: 6,
                         controller: controller.otpController,
-                        width: MediaQuery.of(context).size.width,
-                        fieldWidth: 50,
-                        style: TextStyle(
-                          fontSize: 17,
+                        width: available,
+                        fieldWidth: fieldWidth,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
                         ),
-                        textFieldAlignment: MainAxisAlignment.spaceAround,
+                        textFieldAlignment: MainAxisAlignment.spaceBetween,
                         fieldStyle: FieldStyle.box,
+                        outlineBorderRadius: 12,
                         otpFieldStyle: OtpFieldStyle(
-                            borderColor: AppColors.uploadImageDottedBorderColor,
-                            disabledBorderColor: AppColors.uploadImageDottedBorderColor,
-                            enabledBorderColor: AppColors.uploadImageDottedBorderColor,
-                            focusBorderColor: AppColors.uploadImageDottedBorderColor),
+                            backgroundColor: AppColors.backgroundLight,
+                            borderColor: AppColors.border,
+                            disabledBorderColor: AppColors.border,
+                            enabledBorderColor: AppColors.borderDark,
+                            focusBorderColor: AppColors.medicalBlue),
                         onChanged: (pin) {
                           controller.pin.value = pin;
                         },
                         onCompleted: (pin) {
-                          print("Completed: " + pin);
                           controller.pin.value = pin.toString();
                         },
-                      ),
+                      );
+                      },
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 24),
                     CustomButton(
                       text: 'Confirm',
                       onPressed: () {
@@ -123,17 +133,16 @@ class _OtpPageState extends State<OtpPage> {
                         );
                       },
                       isLoading: false,
-                      gradient: const LinearGradient(
-                        colors: AppColors.primaryGradientColors,
-                      ),
                     ),
                     const SizedBox(height: 20),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          'Don\'t receive OTP ? ',
-                          style: Theme.of(context).textTheme.bodyMedium,
+                          'Didn\'t get the code? ',
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         Obx(
                               () => controller.seconds.value == 0 ?
@@ -149,7 +158,13 @@ class _OtpPageState extends State<OtpPage> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               )) :
-                          Text('Resend OTP in ${controller.seconds} secs.'),
+                          Text(
+                            'Resend in ${controller.seconds}s',
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ],
                     ),

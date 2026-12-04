@@ -11,6 +11,8 @@ import 'package:physio_connect/utils/theme/app_colors.dart';
 import 'package:physio_connect/utils/theme/app_spacing.dart';
 import 'package:physio_connect/utils/view_extension.dart';
 
+import '../../utils/time_slot_day_parts.dart';
+
 class ManageTimeSlotScreen extends StatefulWidget {
   const ManageTimeSlotScreen({super.key});
 
@@ -198,24 +200,33 @@ class _ManageTimeSlotScreenState extends State<ManageTimeSlotScreen> {
                                     ),
                                   ),
                                 )
-                              : ListView.separated(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    AppSpacing.md,
-                                    AppSpacing.sm,
-                                    AppSpacing.md,
-                                    AppSpacing.lg,
-                                  ),
-                                  itemCount: visible.length,
-                                  separatorBuilder: (_, __) =>
-                                      const SizedBox(height: AppSpacing.sm),
-                                  itemBuilder: (_, index) {
-                                    final slot = visible[index];
-                                    final enabled =
-                                        _enabledIds.contains(slot.id);
-                                    return _slotTile(
-                                      slot.time,
-                                      enabled,
-                                      slot.id,
+                              : Builder(
+                                  builder: (_) {
+                                    final entries = _listEntries(visible);
+                                    return ListView.separated(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        AppSpacing.md,
+                                        AppSpacing.sm,
+                                        AppSpacing.md,
+                                        AppSpacing.lg,
+                                      ),
+                                      itemCount: entries.length,
+                                      separatorBuilder: (_, __) =>
+                                          const SizedBox(height: AppSpacing.sm),
+                                      itemBuilder: (_, index) {
+                                        final entry = entries[index];
+                                        if (entry is DayPart) {
+                                          return _dayPartHeader(entry);
+                                        }
+                                        final slot = entry as TimeSlotModel;
+                                        final enabled =
+                                            _enabledIds.contains(slot.id);
+                                        return _slotTile(
+                                          slot.time,
+                                          enabled,
+                                          slot.id,
+                                        );
+                                      },
                                     );
                                   },
                                 ),
@@ -223,6 +234,39 @@ class _ManageTimeSlotScreenState extends State<ManageTimeSlotScreen> {
                       ],
                     ),
             ),
+    );
+  }
+
+  /// Slots with Morning / Afternoon / Evening headers. While searching, or if
+  /// any time can't be parsed, returns the plain list (original behaviour).
+  List<Object> _listEntries(List<TimeSlotModel> visible) {
+    if (_searchQuery.trim().isNotEmpty) return visible;
+    final groups = groupSlotsByDayPart(visible);
+    if (groups == null || groups.length < 2) return visible;
+    return [
+      for (final entry in groups.entries) ...[entry.key, ...entry.value],
+    ];
+  }
+
+  Widget _dayPartHeader(DayPart part) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm, left: 4),
+      child: Row(
+        children: [
+          Icon(part.icon, size: 16, color: AppColors.textSecondary),
+          const SizedBox(width: 6),
+          Text(
+            part.label,
+            style: GoogleFonts.inter(
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
