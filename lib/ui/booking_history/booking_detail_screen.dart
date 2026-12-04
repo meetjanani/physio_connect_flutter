@@ -534,12 +534,40 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           ),
           const SizedBox(width: 8),
           _isUpdatingAppointmentStatus
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.textOnDark,
+              // Same chip footprint as "Change", so the banner doesn't jump
+              // and the bare spinner no longer looks like an empty radio.
+              ? Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.textOnDark.withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.textOnDark,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Saving…',
+                        style: GoogleFonts.inter(
+                          textStyle: const TextStyle(
+                            color: AppColors.textOnDark,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 )
               : PopupMenuButton<String>(
@@ -561,13 +589,30 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                         final isEnabled =
                             !isOutcomeStatus ||
                             _isAppointmentDateReached(appointment.bookingDate);
+                        final isCurrent =
+                            value.toLowerCase() == status.toLowerCase();
                         return PopupMenuItem<String>(
                           value: value,
                           enabled: isEnabled,
                           child: Row(
                             children: [
-                              Expanded(child: Text(_getStatusText(value))),
-                              if (!isEnabled)
+                              Expanded(
+                                child: Text(
+                                  _getStatusText(value),
+                                  style: isCurrent
+                                      ? const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        )
+                                      : null,
+                                ),
+                              ),
+                              if (isCurrent)
+                                const Icon(
+                                  Icons.check_rounded,
+                                  size: 18,
+                                  color: AppColors.medicalBlue,
+                                )
+                              else if (!isEnabled)
                                 const Icon(Icons.lock_outline, size: 16),
                             ],
                           ),

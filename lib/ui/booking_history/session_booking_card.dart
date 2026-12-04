@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:physio_connect/model/bookings_model.dart';
 import 'package:physio_connect/ui/booking_history/booking_history_controller.dart';
+import 'package:physio_connect/ui/doctors/doctor_avatar.dart';
 
 import '../../route/route_module.dart';
 import '../../services/online_session.dart';
@@ -136,20 +137,23 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: AppColors.medicalBlueLight,
-                  child: Text(
-                    primaryName.isNotEmpty
-                        ? primaryName.substring(0, 1).toUpperCase()
-                        : "?",
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.medicalBlueDark,
+                // Patients see the doctor's photo (initials while it loads or
+                // if there is none); doctors/admins see the patient's initials.
+                if (showDoctorPerson)
+                  DoctorAvatar(doctor: doctor, size: 48, borderRadius: 24)
+                else
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: AppColors.medicalBlueLight,
+                    child: Text(
+                      doctorInitials(primaryName),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.medicalBlueDark,
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
