@@ -212,21 +212,32 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               )
             else
               _buildInfoRow('Address', appointment.address ?? 'N/A', () async {
-                if (appointment.latLong != null) {
-                  var latLongPoint = appointment.latLong!.split(
-                    LAT_LONG_SEPRATOR,
+                final latLong = appointment.latLong?.trim() ?? '';
+                final latLongPoint = latLong.split(LAT_LONG_SEPRATOR);
+                final hasCoords = latLongPoint.length >= 2 &&
+                    latLongPoint[0].trim().isNotEmpty &&
+                    latLongPoint[1].trim().isNotEmpty;
+                final uri = hasCoords
+                    ? Uri.parse(
+                        'https://www.google.com/maps/dir/?api=1&destination=${latLongPoint[0].trim()},${latLongPoint[1].trim()}&travelmode=driving',
+                      )
+                    : (appointment.address?.trim().isNotEmpty == true
+                          ? Uri.parse(
+                              'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(appointment.address!.trim())}',
+                            )
+                          : null);
+                if (uri == null) {
+                  showErrorSnackbar(
+                    'Location coordinates are not available for this address.',
                   );
-                  var lat = latLongPoint[0];
-                  var long = latLongPoint[1];
-                  final url =
-                      'https://www.google.com/maps/dir/?api=1&destination=$lat,$long&travelmode=driving';
-                  try {
-                    await launchUrl(Uri.parse(url));
-                  } catch (e) {
-                    showErrorSnackbar(
-                      'Could not open the map: ${e.toString()}',
-                    );
-                  }
+                  return;
+                }
+                try {
+                  await launchUrl(uri);
+                } catch (e) {
+                  showErrorSnackbar(
+                    'Could not open the map: ${e.toString()}',
+                  );
                 }
               }, Icons.location_pin),
             if (appointment.isOnlineSession &&
@@ -376,21 +387,13 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                   valueStyle: _referenceTextStyle,
                 ),
             ],
-            if (appointment.razorpayTransferId?.isNotEmpty == true)
-              /*_buildInfoRow(
-                'Transfer Reference',
-                appointment.razorpayTransferId!,
+            if (appointment.transferStatus?.isNotEmpty == true)
+              _buildInfoRow(
+                'Doctor Payout',
+                _getTransferStatusText(appointment.transferStatus!),
                 () {},
-                Icons.account_balance_outlined,
-                valueStyle: _referenceTextStyle,
-              ),*/
-              if (appointment.transferStatus?.isNotEmpty == true)
-                _buildInfoRow(
-                  'Doctor Payout',
-                  _getTransferStatusText(appointment.transferStatus!),
-                  () {},
-                  Icons.event_available,
-                ),
+                Icons.event_available,
+              ),
             if (controller.isAdmin.value) ..._buildAdminPaymentRows(appointment),
           ]),
 
@@ -408,9 +411,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ),
           ),
           SizedBox(height: 16),
-          _buildNotesCard(
-            appointment.doctorNotes ?? 'No additional notes provided.',
-          ),
+          _buildNotesCard(appointment),
           SizedBox(height: 24),
           ..._buildAppointmentActions(context, appointment),
         ],
@@ -651,6 +652,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     try {
       await controller.updateAppointmentStatus(appointment, oldStatus);
     } catch (error) {
+      if (mounted) {
+        setState(() => appointment.bookingStatus = oldStatus);
+      }
       showErrorSnackbar('Could not update appointment status: $error');
     } finally {
       if (mounted) {
@@ -1075,9 +1079,23 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   Widget _buildTherapistCard(BookingsModel appointment) {
-    final doctor = controller.isAdmin.value
-        ? appointment.safeDoctor()
-        : appointment.aDoctor();
+    final isDoctorView = controller.isDoctor.value && !controller.isAdmin.value;
+    final doctor = appointment.safeDoctor();
+    final patient = appointment.safePatient();
+    final displayName = isDoctorView
+        ? ((patient.name ?? '').trim().isNotEmpty
+              ? patient.name!.trim()
+              : 'Unknown Patient')
+        : (doctor.name ?? '');
+    final displaySubtitle = isDoctorView
+        ? ((patient.mobileNumber ?? '').trim().isNotEmpty
+              ? patient.mobileNumber!.trim()
+              : 'No phone')
+        : (doctor.degree ?? '');
+    final avatarUrl = isDoctorView
+        ? controller.therapistsImage
+        : (doctor.profilePhotoUrl ?? controller.therapistsImage);
+
     return Container(
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1095,7 +1113,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
         children: [
           Expanded(
             child: InkWell(
-              onTap: controller.isDoctor.value
+              onTap: isDoctorView
                   ? null
                   : () {
                       final doctorId = doctor.id ?? 0;
@@ -1111,26 +1129,34 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                   CircleAvatar(
                     radius: 30,
                     backgroundColor: AppColors.medicalBlueLight,
-                    child: ClipOval(
-                      child: AppNetworkImage(
-                        imageUrl: controller.isDoctor.value
-                            ? controller.therapistsImage
-                            : doctor.profilePhotoUrl ??
-                                  controller.therapistsImage,
-                        fit: BoxFit.cover,
-                        width: 80,
-                        height: 80,
-                        placeholder: (_) => const Center(
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                    child: isDoctorView
+                        ? Text(
+                            displayName.substring(0, 1).toUpperCase(),
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.medicalBlueDark,
+                            ),
+                          )
+                        : ClipOval(
+                            child: AppNetworkImage(
+                              imageUrl: avatarUrl,
+                              fit: BoxFit.cover,
+                              width: 80,
+                              height: 80,
+                              placeholder: (_) => const Center(
+                                child: SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                              errorWidget: (_) =>
+                                  const Icon(Icons.person, color: Colors.white),
+                            ),
                           ),
-                        ),
-                        errorWidget: (_) =>
-                            const Icon(Icons.person, color: Colors.white),
-                      ),
-                    ),
                   ),
                   SizedBox(width: 16),
                   Expanded(
@@ -1138,7 +1164,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          doctor.name ?? '',
+                          displayName,
                           style: GoogleFonts.inter(
                             textStyle: TextStyle(
                               fontSize: 16,
@@ -1149,7 +1175,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          doctor.degree ?? '',
+                          displaySubtitle,
                           style: GoogleFonts.inter(
                             textStyle: TextStyle(
                               fontSize: 14,
@@ -1157,7 +1183,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                             ),
                           ),
                         ),
-                        if (!controller.isDoctor.value)
+                        if (!isDoctorView)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
@@ -1177,41 +1203,48 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ),
           ),
           if (!controller.isAdmin.value)
-          ElevatedButton.icon(
-            onPressed: () {
-              showSuccessSnackbar(
-                "Your call request has been sent.\n"
-                "The doctor may call you back within 8 hours.",
-              );
-              controller.sendReminderNotification();
-            },
-            icon: Icon(Icons.call, size: 16),
-            label: Text('Call'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.wellnessGreen,
-              foregroundColor: AppColors.textOnDark,
-              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              minimumSize: Size(80, 36),
+            ElevatedButton.icon(
+              onPressed: () {
+                if (!isDoctorView) {
+                  showSuccessSnackbar(
+                    "Your call request has been sent.\n"
+                    "The doctor may call you back within 8 hours.",
+                  );
+                }
+                controller.sendReminderNotification();
+              },
+              icon: Icon(Icons.call, size: 16),
+              label: Text('Call'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.wellnessGreen,
+                foregroundColor: AppColors.textOnDark,
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                minimumSize: Size(80, 36),
+              ),
             ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildNotesCard(String notes) {
+  Widget _buildNotesCard(BookingsModel appointment) {
+    final notes = (appointment.doctorNotes ?? '').trim().isNotEmpty
+        ? appointment.doctorNotes!
+        : 'No additional notes provided.';
     return InkWell(
       onTap: () {
-        if (isDoctorTypeUser(controller.userModelSupabase))
+        if (isDoctorTypeUser(controller.userModelSupabase)) {
           showHtmlEditorForDoctorNote(
             context: Get.context!,
             initialHtml: appointment.doctorNotes ?? "",
             onSave: (String updatedHtml) async {
               appointment.doctorNotes = updatedHtml;
               await controller.updateDoctorNote(appointment);
+              if (mounted) setState(() {});
             },
             title: "Edit Doctor's Note",
           );
+        }
       },
       child: Container(
         width: double.infinity,
@@ -1312,7 +1345,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   Color _getStatusColor(String status) {
-    switch (status.toLowerCase()) {
+    switch (_normalizeStatus(status)) {
       case 'pending':
         return AppColors.warning;
       case 'confirmed':
@@ -1321,10 +1354,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       case 'completed':
         return AppColors.medicalBlue;
       case 'cancelled':
+      case 'canceled':
         return AppColors.error;
       case 'refunded':
-      case 'no-show':
-      case 'no_show':
+      case 'noshow':
         return AppColors.warning;
       default:
         return AppColors.textMuted;
@@ -1332,7 +1365,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   IconData _getStatusIcon(String status) {
-    switch (status.toLowerCase()) {
+    switch (_normalizeStatus(status)) {
       case 'pending':
         return Icons.hourglass_top;
       case 'confirmed':
@@ -1341,11 +1374,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       case 'completed':
         return Icons.check_circle;
       case 'cancelled':
+      case 'canceled':
         return Icons.cancel;
       case 'refunded':
         return Icons.currency_exchange;
-      case 'no-show':
-      case 'no_show':
+      case 'noshow':
         return Icons.event_busy;
       default:
         return Icons.event_note;
@@ -1353,7 +1386,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   String _getStatusText(String status) {
-    switch (status.toLowerCase()) {
+    switch (_normalizeStatus(status)) {
       case 'pending':
         return 'Pending Payment';
       case 'confirmed':
@@ -1362,17 +1395,19 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       case 'completed':
         return 'Completed Session';
       case 'cancelled':
+      case 'canceled':
         return 'Cancelled Appointment';
-      case 'no-show':
-      case 'no_show':
+      case 'refunded':
+        return 'Refunded Appointment';
+      case 'noshow':
         return 'Missed Appointment';
       default:
-        return status.capitalize!;
+        return status.capitalize ?? status;
     }
   }
 
   String _getStatusDescription(String status) {
-    switch (status.toLowerCase()) {
+    switch (_normalizeStatus(status)) {
       case 'pending':
         return 'Complete payment to confirm your session';
       case 'confirmed':
@@ -1381,9 +1416,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       case 'completed':
         return 'Your session has been successfully completed';
       case 'cancelled':
+      case 'canceled':
         return 'This appointment was cancelled';
-      case 'no-show':
-      case 'no_show':
+      case 'refunded':
+        return 'This payment has been refunded';
+      case 'noshow':
         return 'You did not attend this appointment';
       default:
         return '';
@@ -2495,11 +2532,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   Widget _buildPatientRating(BookingsModel appointment) {
     if (controller.isDoctor.value ||
-        [
-          BookingStatus.pending.name,
-          BookingStatus.confirmed.name,
-          BookingStatus.noShow.name,
-        ].contains(appointment.bookingStatus.toLowerCase())) {
+        controller.isAdmin.value ||
+        _normalizeStatus(appointment.bookingStatus) !=
+            BookingStatus.completed.name) {
       return const SizedBox.shrink();
     }
 
@@ -2557,31 +2592,41 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
 
   Future<void> _submitRating(BookingsModel appointment, int stars) async {
     final commentController = TextEditingController();
-    final comment = await Get.dialog<String>(
-      AlertDialog(
-        title: Text('Thanks! Add a short note?'),
-        content: TextField(
-          controller: commentController,
-          maxLines: 3,
-          decoration: InputDecoration(hintText: 'How was your physio session?'),
+    late final String? comment;
+    try {
+      comment = await Get.dialog<String>(
+        AlertDialog(
+          title: Text('Thanks! Add a short note?'),
+          content: TextField(
+            controller: commentController,
+            maxLines: 3,
+            decoration: InputDecoration(
+              hintText: 'How was your physio session?',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Get.back(result: ''),
+              child: Text('Skip'),
+            ),
+            ElevatedButton(
+              onPressed: () => Get.back(result: commentController.text.trim()),
+              child: Text('Submit'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(result: ''),
-            child: Text('Skip'),
-          ),
-          ElevatedButton(
-            onPressed: () => Get.back(result: commentController.text.trim()),
-            child: Text('Submit'),
-          ),
-        ],
-      ),
-    );
-    await controller.submitRating(appointment, stars, comment ?? '');
-    setState(() {
-      appointment.rating = stars;
-      appointment.ratingComment = comment;
-    });
+      );
+    } finally {
+      commentController.dispose();
+    }
+    if (comment == null) return;
+    final saved = await controller.submitRating(appointment, stars, comment);
+    if (saved && mounted) {
+      setState(() {
+        appointment.rating = stars;
+        appointment.ratingComment = comment;
+      });
+    }
   }
 }
 

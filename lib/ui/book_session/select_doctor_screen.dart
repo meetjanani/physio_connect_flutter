@@ -69,7 +69,7 @@ class _SelectDoctorScreenState extends State<SelectDoctorScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Experienced clinicians serving $area in $city.',
+                        'Experienced clinicians serving ${area.areaName} in ${city.cityStateName}.',
                         style: GoogleFonts.inter(
                           fontSize: 14,
                           color: AppColors.textSecondary,

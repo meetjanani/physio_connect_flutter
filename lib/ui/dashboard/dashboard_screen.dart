@@ -154,10 +154,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildAppointmentView() {
     final appointment = controller.upComingBookings.first;
-    var isDoctor = isDoctorTypeUser(controller.userModelSupabase);
-    var nameOfPerson = isDoctor
-        ? appointment.aPatient().name
-        : appointment.aDoctor().name;
+    final isDoctor = isDoctorTypeUser(controller.userModelSupabase);
+    final personName = isDoctor
+        ? (appointment.safePatient().name ?? '')
+        : (appointment.safeDoctor().name ?? '');
+    final nameOfPerson = personName.trim().isNotEmpty
+        ? personName.trim()
+        : (isDoctor ? 'Patient' : 'Physiotherapist');
+    final timeslot = appointment.safeTimeslot();
+    final sessionType = appointment.safeSessionType();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -244,7 +249,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     Icon(Icons.access_time, color: AppColors.medicalBlue),
                     const SizedBox(height: 8),
                     Text(
-                      appointment.aTimeslot().time,
+                      timeslot.time,
                       style: GoogleFonts.inter(
                         textStyle: TextStyle(
                           fontWeight: FontWeight.w600,
@@ -254,7 +259,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                     Text(
-                      appointment.aSessionType().duration,
+                      sessionType.duration,
                       style: GoogleFonts.inter(
                         textStyle: TextStyle(
                           color: AppColors.textSecondary,

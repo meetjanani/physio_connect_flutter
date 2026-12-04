@@ -23,6 +23,7 @@ class DashboardController extends GetxController {
     super.onInit();
     await fetchFirebaseToken();
     await fetchDoctorDetail();
+    await getUpComingBookings();
   }
 
   Future<void> fetchFirebaseToken() async {
@@ -42,12 +43,19 @@ class DashboardController extends GetxController {
   }
 
   Future<void> getUpComingBookings() async {
-    if (userModelSupabase?.id != null) {
-      upComingBookings.clear();
+    userModelSupabase ??= await UserModelSupabase.getFromSecureStorage();
+    final userId = userModelSupabase?.id ?? 0;
+    if (userId > 0) {
       isLoading.value = true;
-      var response = await supabaseController.getUpComingBookings(userModelSupabase?.id ?? 0, (isDoctorTypeUser(userModelSupabase)));
-      upComingBookings.addAll(response);
-      isLoading.value = false;
+      try {
+        final response = await supabaseController.getUpComingBookings(
+          userId,
+          isDoctorTypeUser(userModelSupabase),
+        );
+        upComingBookings.assignAll(response);
+      } finally {
+        isLoading.value = false;
+      }
     }
   }
 

@@ -49,14 +49,6 @@ class _ServiceAreaScreenState extends State<ServiceAreaScreen> {
             (doctor?.degree?.toLowerCase().contains(query) ?? false);
       }).toList();
 
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (controller.serviceAreas.length == 1 &&
-            controller.selectedArea.value == null) {
-          controller.selectedArea.value = controller.serviceAreas.first;
-          Get.toNamed(AppPage.selectDoctor);
-        }
-      });
-
       return Scaffold(
         appBar: commonAppBar('Select Area', isBackButtonVisible: true),
         body: SafeArea(
@@ -187,8 +179,6 @@ class _ServiceAreaScreenState extends State<ServiceAreaScreen> {
                                                 assigned;
                                             await controller
                                                 .getSessionTypesMaster();
-                                            Get.back();
-                                            Get.back();
                                             Get.toNamed(
                                               AppPage.selectSessionType,
                                             );
@@ -439,10 +429,7 @@ class _DoctorAvatar extends StatelessWidget {
                   child: SizedBox(
                     width: 18,
                     height: 18,
-                    child: PhysioProgressBar(
-                      card: false,
-                      message: 'Loading Areas for',
-                    ),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                 ),
                 errorWidget: (_) => _initials(initials),

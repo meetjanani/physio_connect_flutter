@@ -51,6 +51,8 @@ class SupabaseController {
         .neq(DatabaseSchema.bookingsStatus, BookingStatus.completed.name)
         .neq(DatabaseSchema.bookingsStatus, BookingStatus.cancelled.name)
         .neq(DatabaseSchema.bookingsStatus, BookingStatus.refunded.name)
+        .neq(DatabaseSchema.bookingsStatus, BookingStatus.noShow.name)
+        .order(DatabaseSchema.bookingsDate, ascending: true)
         .order(DatabaseSchema.bookingsId, ascending: true);
     var bookingList = BookingsModel.fromJsonList(response);
     return bookingList;

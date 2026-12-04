@@ -52,17 +52,19 @@ Ensure Supabase Edge Function secrets and Razorpay Dashboard are switched to **T
   - Bottom navigation shows `Home`, `Bookings`, `Profile`, `About Us`.
   - Home screen displays the **Book Appointment** floating button and **Our physiotherapists** section.
 
-### `E2E-AUTH-02` — Invalid OTP Error Handling & Resend
+### `E2E-AUTH-02` — Invalid / Incomplete OTP Error Handling & Resend
 - **Preconditions**: On OTP bottom sheet for `1122334455`.
 - **Steps**:
-  1. Enter `000000` and tap **Confirm**.
-  2. Wait for countdown if testing **Resend**, or enter valid OTP `111222` and tap **Confirm**.
+  1. Tap **Confirm** before entering all 6 digits -> verify validation snackbar (`Please enter the 6-digit verification code.`).
+  2. Enter `000000` and tap **Confirm**.
+  3. Wait for countdown if testing **Resend**, or enter valid OTP `111222` and tap **Confirm**.
 - **Expected Result**:
-  - Error snackbar (`invalid-verification-code` or Firebase error) is shown.
+  - Step 1 blocks submission with a 6-digit OTP validation error.
+  - Step 2 shows error snackbar (`invalid-verification-code` or Firebase error).
   - User remains unauthenticated and can log in cleanly with `111222`.
 
 ### `E2E-AUTH-03` — Logout & Doctor Login (`5544332211` / `111222`)
-- **Preconditions**: Patient is logged in.
+- **Preconditions**: Patient is logged in (after opening **Bookings** and **Profile** tabs).
 - **Steps**:
   1. Open **Profile** tab -> tap **Logout**.
   2. Verify navigation back to `/login`.
@@ -70,8 +72,8 @@ Ensure Supabase Edge Function secrets and Razorpay Dashboard are switched to **T
   4. Tap the **Bookings** bottom navigation tab.
   5. Open the **Profile** tab.
 - **Expected Result**:
-  - `Profile` header displays **Doctor Profile** with doctor stats (`Upcoming`, `Completed`, `Cancelled / NoShow`, `Total`) and the **Manage Time Slot** button.
-  - `Bookings` tab header displays **Doctor Dashboard** (doctor view, not patient `My Bookings`).
+  - `Profile` header displays **Doctor Profile** with doctor stats (`Upcoming`, `Completed`, `Cancelled / NoShow`, `Total`) and the **Manage Time Slot** button (no stale patient state).
+  - `Bookings` tab header displays **Doctor Dashboard** with patient names and phone numbers (not patient `My Bookings`).
 
 ### `E2E-AUTH-04` — New User Sign-Up (`/register`) & Terms Validation
 - **Preconditions**: An unregistered Firebase test phone number (or fresh test number) not yet present in Supabase `users`.
@@ -121,7 +123,7 @@ Ensure Supabase Edge Function secrets and Razorpay Dashboard are switched to **T
 - **Actor**: Patient (`1122334455`)
 - **Steps**:
   1. From **Home**, tap **Book Appointment** (`/selectServiceCity`).
-  2. Search/select the City -> select the Service Area assigned to the test Doctor (`5544332211`). *(Note: if a city has only 1 area, it auto-advances.)*
+  2. Search/select the City -> select the Service Area assigned to the test Doctor (`5544332211`). *(Note: if a city has only 1 area, it is pre-selected in the list; tap the area card to proceed, and pressing Back from Select Session Type returns to Select Area.)*
   3. On **Select Session Type** (`/selectSessionType`), verify a card with the green **`Home visit`** badge is listed.
   4. Tap the **`Home visit`** session card.
 - **Expected Result**:
@@ -162,10 +164,11 @@ Ensure Supabase Edge Function secrets and Razorpay Dashboard are switched to **T
 - **Actor**: Patient (`1122334455`)
 - **Steps**:
   1. On **Home**, check **Your Next Appointment** shows Doctor name, Today's date, time, **View Details**, and **Reschedule** (no `Join` button).
-  2. Open **Bookings** tab (`My Bookings`) -> verify date filter covers Today -> tap **View Details** on the Home Visit card (`/booking-detail?id=<id>`).
+  2. Open **Bookings** tab (`My Bookings`) -> verify date filter covers Today, card shows Doctor name, degree, **`Upcoming`** badge, **`View Details`**, and **`Call Doctor`** -> tap **View Details** on the Home Visit card (`/booking-detail?id=<id>`).
+  3. On **Appointment Details**, tap **Therapist** (`View profile`) to verify `/doctor-profile?id=<doctorId>` opens, then navigate back.
 - **Expected Result**:
   - Banner displays **Upcoming Appointment** (`Your session is scheduled and confirmed`).
-  - `Address` row shows `B-204, Green Valley Residency ...` (tapping opens Google Maps directions when lat/long is set).
+  - `Address` row shows `B-204, Green Valley Residency ...` (tapping opens Google Maps directions when lat/long is set, or address search fallback).
   - `Online · Google Meet` row and `Join Google Meet` button are **NOT** shown.
   - `Payment Information` shows `Status: Paid`, `Payment Date`, and `Doctor Payout: On hold until the session is completed` (when Route transfer was created).
 
@@ -175,10 +178,11 @@ Ensure Supabase Edge Function secrets and Razorpay Dashboard are switched to **T
   1. Log out Patient and log in as Doctor (`5544332211` / `111222`).
   2. Open **Bookings** tab (`Doctor Dashboard`), ensure Today is within `From`–`To`.
   3. Tap **View Details** on the new Home Visit booking.
-  4. Tap the **Recommendations & Precautions** card under `Doctor's Notes`.
-  5. Enter note HTML/text (e.g., `Perform 15 mins hot fomentation and gentle knee flexion exercises twice daily.`) and save.
+  4. Verify the **Patient** section displays the Patient's name and phone number (not the Doctor's own name).
+  5. Tap the **Recommendations & Precautions** card under `Doctor's Notes`.
+  6. Enter note HTML/text (e.g., `Perform 15 mins hot fomentation and gentle knee flexion exercises twice daily.`) and save.
 - **Expected Result**:
-  - Booking appears under Doctor Dashboard with patient name, Home Visit session type, and address.
+  - Booking appears under Doctor Dashboard with patient name, phone number, **`Upcoming`** badge, and Home Visit session type; **Appointment Details** shows the Patient card and Home Visit address.
   - Doctor's note saves to Supabase and renders immediately in `Recommendations & Precautions`.
 
 ### `E2E-HV-06` — Doctor Marks Home Visit Completed, Releases Funds & Generates Documents
@@ -336,12 +340,22 @@ Ensure Supabase Edge Function secrets and Razorpay Dashboard are switched to **T
 - **Actor**: Doctor (`5544332211`) & Patient (`1122334455`)
 - **Steps**:
   1. On a **Today** Paid booking, Doctor taps **Change** -> selects **Missed Appointment** (`noShow`).
-  2. Verify Patient detail screen hides **Rate your session** for `noShow`, while **Generate Invoice** remains available.
-  3. On another Paid/Confirmed booking, Doctor taps **Change** -> selects **Cancelled Appointment** (`cancelled`).
-  4. Start a new booking for that same Doctor + Date and inspect the previously booked slot.
+  2. Verify Doctor/Patient status banner shows **`Missed Appointment`** and the booking is removed from **Your Next Appointment** on Home.
+  3. Verify Patient detail screen hides **Rate your session** for `noShow` (as well as `cancelled` and `refunded`), while **Generate Invoice** remains available for `noShow`.
+  4. On another Paid/Confirmed booking, Doctor taps **Change** -> selects **Cancelled Appointment** (`cancelled`).
+  5. Start a new booking for that same Doctor + Date and inspect the previously booked slot.
 - **Expected Result**:
-  - Status updates to `Missed Appointment` / `Cancelled Appointment` and notifications are sent.
+  - Status updates to **`Missed Appointment`** / **`Cancelled Appointment`** (`No Show` / `Cancelled` badge on list cards) and notifications are sent.
   - Cancelling frees the time slot in `getTimeSlotsMaster` so it can be booked again.
+
+### `E2E-FLOW-01` — Abandoned Booking State Reset
+- **Actor**: Patient (`1122334455`)
+- **Steps**:
+  1. Start a booking -> on **Select Date & Time**, set **Number of sessions** = `3` and select a time slot.
+  2. Press Back repeatedly to return to Home (`/dashboard`).
+  3. Tap **Book Appointment** again -> select City, Area, and Session Type -> reach **Select Date & Time**.
+- **Expected Result**:
+  - **Number of sessions** resets cleanly to `1` and no previous slots, conflicts, or pending booking IDs carry over.
 
 ### `E2E-BULK-01` — Multi-Session (Bulk) Booking, Conflict Resolution & Group Payout/Invoice
 - **Actor**: Patient (`1122334455`) & Doctor (`5544332211`)

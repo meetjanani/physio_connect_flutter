@@ -7,7 +7,12 @@ import 'package:physio_connect/utils/view_extension.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../model/user_model_supabase.dart';
+import '../route/route_guards.dart';
+import '../ui/book_session/booking_controller.dart';
+import '../ui/booking_history/booking_history_controller.dart';
+import '../ui/dashboard/dashboard_controller.dart';
 import '../ui/logIn/otp_bottomsheet.dart';
+import '../ui/profile/profile_about_us_controller.dart';
 import '../utils/app_shared_preference.dart';
 import '../utils/database_schema.dart';
 import '../services/push/push_notification_service.dart';
@@ -22,35 +27,49 @@ class FirebaseAuthController extends GetxController {
   /// the OTP (browsers don't support `verifyPhoneNumber`).
   ConfirmationResult? _webConfirmation;
 
+  void _showProgressDialog() {
+    if (Get.isDialogOpen != true) {
+      showProgress();
+    }
+  }
+
+  void _hideProgressDialog() {
+    if (Get.isDialogOpen == true) {
+      hideProgressBar();
+    }
+  }
+
   void fbLogin(String phoneNumber) async {
-    await secureStorageRepository.write(SecureStorage.userMobileNumberSessionStorage, phoneNumber);
-    checkUserIsRegisteredOrNot(phoneNumber).then((isRegister) {
-      if (isRegister) {
-        signOutUser().then((value) => firebaseAuthCheck(phoneNumber));
-      } else {
-        Get.offNamed(AppPage.signUpScreen);
-      }
-    });
+    await secureStorageRepository.write(
+      SecureStorage.userMobileNumberSessionStorage,
+      phoneNumber,
+    );
+    final isRegister = await checkUserIsRegisteredOrNot(phoneNumber);
+    if (isRegister) {
+      await signOutUser();
+      await firebaseAuthCheck(phoneNumber);
+    } else {
+      Get.offNamed(AppPage.signUpScreen);
+    }
   }
 
   Future<bool> checkUserIsRegisteredOrNot(String phoneNumber) async {
     try {
-      showProgress();
-      return await Supabase.instance.client
+      _showProgressDialog();
+      final value = await Supabase.instance.client
           .from(DatabaseSchema.usersTable)
           .select('*')
           .eq(DatabaseSchema.userMobileNumber, phoneNumber.trim())
-          .range(0, 1)
-          .then((value) {
-        hideProgressBar();
-        return (value.length > 0);
-      });
+          .range(0, 1);
+      _hideProgressDialog();
+      return value.isNotEmpty;
     } catch (e) {
-      return await false;
+      _hideProgressDialog();
+      return false;
     }
   }
 
-  Future<void> signOutUser({navigateUser = false}) async {
+  Future<void> signOutUser({bool navigateUser = false}) async {
     // Stop this device getting the signed-out user's notifications. Bounded
     // so a slow network never blocks logout.
     try {
@@ -58,8 +77,34 @@ class FirebaseAuthController extends GetxController {
         const Duration(seconds: 4),
       );
     } catch (_) {}
-    FirebaseAuth.instance.signOut();
-    if (navigateUser) Get.offNamed(AppPage.loginScreen);
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {}
+    AdminGuard.markAdminSession(false);
+    await secureStorageRepository.delete(SecureStorage.patientJson);
+    await secureStorageRepository.delete(SecureStorage.doctorJson);
+    if (navigateUser) {
+      await secureStorageRepository.delete(
+        SecureStorage.userMobileNumberSessionStorage,
+      );
+      _clearSessionControllers();
+      Get.offAllNamed(AppPage.loginScreen);
+    }
+  }
+
+  void _clearSessionControllers() {
+    if (Get.isRegistered<DashboardController>()) {
+      Get.delete<DashboardController>(force: true);
+    }
+    if (Get.isRegistered<BookingHistoryController>()) {
+      Get.delete<BookingHistoryController>(force: true);
+    }
+    if (Get.isRegistered<ProfileAboutUsController>()) {
+      Get.delete<ProfileAboutUsController>(force: true);
+    }
+    if (Get.isRegistered<BookingController>()) {
+      Get.delete<BookingController>(force: true);
+    }
   }
 
     Future<void> firebaseAuthCheck(String phoneNumber) async {
@@ -73,14 +118,14 @@ class FirebaseAuthController extends GetxController {
 
   void firebasePhoneSignIn(String phoneNumber) async {
     try {
-      showProgress();
+      _showProgressDialog();
       //  FirebaseAuth.instance.setSettings(appVerificationDisabledForTesting: true,
       //  forceRecaptchaFlow: true);
       if (kIsWeb) {
         // Shows an invisible reCAPTCHA, then sends the SMS.
         _webConfirmation =
             await FirebaseAuth.instance.signInWithPhoneNumber(phoneNumber);
-        hideProgressBar();
+        _hideProgressDialog();
         navigateToOTPScreen(
             verificationId: _webConfirmation!.verificationId,
             phoneNumber: phoneNumber);
@@ -93,11 +138,11 @@ class FirebaseAuthController extends GetxController {
           print("verificationCompleted");
         },
         verificationFailed: (FirebaseAuthException e) {
-          hideProgressBar();
+          _hideProgressDialog();
           Get.showErrorSnackbar(e.message);
         },
         codeSent: (String verificationId, int? resendToken) {
-          hideProgressBar();
+          _hideProgressDialog();
           // navigate to next screen
           navigateToOTPScreen(
               verificationId: verificationId, phoneNumber: phoneNumber);
@@ -105,9 +150,10 @@ class FirebaseAuthController extends GetxController {
         codeAutoRetrievalTimeout: (String ConverificationId) {},
       );
     } on FirebaseAuthException catch (e) {
-      hideProgressBar();
+      _hideProgressDialog();
       Get.showErrorSnackbar(e.message);
     } catch (e) {
+      _hideProgressDialog();
       print(e.toString());
     }
   }
@@ -143,7 +189,7 @@ class FirebaseAuthController extends GetxController {
   Future<void> verifyOtpForLoginUser(
       String verificationId, String otp, String phoneNumber) async {
     try {
-      showProgress();
+      _showProgressDialog();
       String smsCode = otp;
       if (kIsWeb && _webConfirmation != null) {
         await _webConfirmation!.confirm(smsCode);
@@ -158,7 +204,7 @@ class FirebaseAuthController extends GetxController {
         await getUserFromPhoneNumber(phoneNumber);
       });
     } catch (e) {
-      Get.back(); // dismiss progress bar
+      _hideProgressDialog(); // dismiss progress bar
       if (e is FirebaseAuthException && e.code == 'invalid-verification-code') {
         print("codeSent exception");
         Get.showErrorSnackbar('${e.code} - ${e.message}');
@@ -169,13 +215,17 @@ class FirebaseAuthController extends GetxController {
   }
 
   Future<void> getUserFromPhoneNumber(String phoneNumber) async {
-    fetchUserProfile(phoneNumber)
-        .then((data) {
-      data.saveToSecureStorage();
-      hideProgressBar();
-      Get.offNamed(AppPage.dashboardScreen);
+    try {
+      final data = await fetchUserProfile(phoneNumber);
+      await data.saveToSecureStorage();
+      _clearSessionControllers();
+      _hideProgressDialog();
+      Get.offAllNamed(AppPage.dashboardScreen);
       Get.showSuccessSnackbar('Login successfully.');
-    });
+    } catch (e) {
+      _hideProgressDialog();
+      Get.showErrorSnackbar('Could not load user profile. Please try again.');
+    }
   }
 
   Future<UserModelSupabase> fetchUserProfile(String phoneNumber) async {
@@ -188,31 +238,25 @@ class FirebaseAuthController extends GetxController {
   }
 
   void fbRegister() async {
-    showProgress();
-    var mobileNumber = userRegisterData[DatabaseSchema.userMobileNumber];
-    checkUserIsRegisteredOrNot(mobileNumber).then((isRegister) async {
+    try {
+      var mobileNumber = userRegisterData[DatabaseSchema.userMobileNumber];
+      final isRegister = await checkUserIsRegisteredOrNot(mobileNumber);
       if (isRegister) {
         Get.showErrorSnackbar('User is already exists');
         fbLogin(mobileNumber);
       } else {
-        // insert into Supabase
+        _showProgressDialog();
         await Supabase.instance.client
             .from(DatabaseSchema.usersTable)
             .insert([userRegisterData]).select();
+        _hideProgressDialog();
         Get.showSuccessSnackbar('New user successfully created.');
-        hideProgressBar();
         fbLogin(mobileNumber);
-        // insert into Firebase
-        /*CollectionReference users =
-            FirebaseFirestore.instance.collection(DatabaseSchema.usersTable);
-        users.add(userRegisterData).then((value) {
-
-        }).catchError(
-            (error){
-              Get.showSuccessSnackbar('Failed to add user: $error');
-            });*/
       }
-    });
+    } catch (e) {
+      _hideProgressDialog();
+      Get.showErrorSnackbar('Failed to register user: $e');
+    }
     isLoginRequest = false;
   }
 

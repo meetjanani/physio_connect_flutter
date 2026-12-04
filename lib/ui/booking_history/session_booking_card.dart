@@ -6,6 +6,7 @@ import 'package:physio_connect/model/bookings_model.dart';
 import 'package:physio_connect/ui/booking_history/booking_history_controller.dart';
 
 import '../../route/route_module.dart';
+import '../../services/online_session.dart';
 import '../../supabase/admin_supabase_controller.dart';
 import '../../utils/constants.dart';
 import '../../utils/theme/app_colors.dart';
@@ -33,17 +34,28 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
   @override
   Widget build(BuildContext context) {
     final isAdmin = controller.isAdmin.value;
-    // Admin lists span every booking, including legacy rows: never let one
-    // bad JSON snapshot break the list.
-    final sessionType = isAdmin
-        ? widget.appointment.safeSessionType()
-        : widget.appointment.aSessionType();
-    final patient = isAdmin
-        ? widget.appointment.safePatient()
-        : widget.appointment.aPatient();
-    final timeslot = isAdmin
-        ? widget.appointment.safeTimeslot()
-        : widget.appointment.aTimeslot();
+    final isDoctor = !isAdmin && isDoctorTypeUser(controller.userModelSupabase);
+    final sessionType = widget.appointment.safeSessionType();
+    final patient = widget.appointment.safePatient();
+    final doctor = widget.appointment.safeDoctor();
+    final timeslot = widget.appointment.safeTimeslot();
+    final showDoctorPerson = !isAdmin && !isDoctor;
+    final primaryName = showDoctorPerson
+        ? ((doctor.name ?? '').trim().isNotEmpty
+              ? doctor.name!.trim()
+              : 'Physiotherapist')
+        : ((patient.name ?? '').trim().isNotEmpty
+              ? patient.name!.trim()
+              : 'Unknown Patient');
+    final secondaryInfo = showDoctorPerson
+        ? ((doctor.degree ?? '').trim().isNotEmpty
+              ? doctor.degree!.trim()
+              : 'Physiotherapist')
+        : ((patient.mobileNumber ?? '').trim().isNotEmpty
+              ? patient.mobileNumber!.trim()
+              : 'No phone');
+    final secondaryIcon =
+        showDoctorPerson ? Icons.medical_information_outlined : Icons.phone;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -128,8 +140,8 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
                   radius: 24,
                   backgroundColor: AppColors.medicalBlueLight,
                   child: Text(
-                    (patient.name ?? "").isNotEmpty
-                        ? (patient.name ?? "").substring(0, 1).toUpperCase()
+                    primaryName.isNotEmpty
+                        ? primaryName.substring(0, 1).toUpperCase()
                         : "?",
                     style: TextStyle(
                       fontSize: 20,
@@ -148,7 +160,7 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
                         children: [
                           Expanded(
                             child: Text(
-                              patient.name ?? "Unknown Patient",
+                              primaryName,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.inter(
@@ -210,15 +222,15 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(
-                            Icons.phone,
+                          Icon(
+                            secondaryIcon,
                             size: 14,
                             color: AppColors.textMuted,
                           ),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              patient.mobileNumber ?? "No phone",
+                              secondaryInfo,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.inter(
@@ -304,33 +316,18 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
                       onLongPress: () => _openDialer(patient.mobileNumber),
                     ),
                   ),
-                if (!isAdmin && isDoctorTypeUser(controller.userModelSupabase))
+                if (isDoctor)
                   Expanded(
                     child: _buildActionButton(
                       label: "Call Patient",
                       icon: Icons.call,
                       color: AppColors.wellnessGreen,
-                      onLongPress: () async {
-                        final phone = patient.mobileNumber ?? "";
-                        final uri = Uri(scheme: 'tel', path: phone);
-                        if (await canLaunchUrl(uri)) {
-                          await launchUrl(uri);
-                        }
-                      },
-                      onTap: () async {
-                        final phone = patient.mobileNumber ?? "";
-                        final whatsappUrl = Uri.parse("https://wa.me/$phone");
-                        if (await canLaunchUrl(whatsappUrl)) {
-                          await launchUrl(
-                            whatsappUrl,
-                            mode: LaunchMode.externalApplication,
-                          );
-                        }
-                      },
+                      onLongPress: () => _openDialer(patient.mobileNumber),
+                      onTap: () =>
+                          OnlineSession.launchWhatsApp(patient.mobileNumber),
                     ),
                   ),
-                if (!isAdmin &&
-                    isDoctorTypeUser(controller.userModelSupabase) == false)
+                if (!isAdmin && !isDoctor)
                   Expanded(
                     child: _buildActionButton(
                       label: "Call Doctor",
@@ -518,16 +515,25 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
     );
   }
 
+  String _normalizeStatus(String status) =>
+      status.toLowerCase().replaceAll(RegExp(r'[-_\s]'), '');
+
   String _formatStatus(String status) {
-    switch (status.toLowerCase()) {
+    switch (_normalizeStatus(status)) {
+      case 'confirmed':
       case 'booked':
         return 'Upcoming';
+      case 'pending':
+        return 'Pending';
       case 'completed':
         return 'Completed';
       case 'cancelled':
+      case 'canceled':
         return 'Cancelled';
-      case 'no-show':
+      case 'noshow':
         return 'No Show';
+      case 'refunded':
+        return 'Refunded';
       default:
         return status.isNotEmpty
             ? status[0].toUpperCase() + status.substring(1)
@@ -536,14 +542,19 @@ class _SessionBookingCardState extends State<SessionBookingCard> {
   }
 
   Color _getStatusColor(String status) {
-    switch (status.toLowerCase()) {
+    switch (_normalizeStatus(status)) {
+      case 'confirmed':
       case 'booked':
         return AppColors.wellnessGreen;
+      case 'pending':
+        return AppColors.warning;
       case 'completed':
         return AppColors.medicalBlue;
       case 'cancelled':
+      case 'canceled':
         return AppColors.error;
-      case 'no-show':
+      case 'noshow':
+      case 'refunded':
         return AppColors.warning;
       default:
         return AppColors.textMuted;

@@ -782,25 +782,29 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
     final nameController = TextEditingController(
       text: controller.userModelSupabase.value?.name ?? '',
     );
-    final result = await Get.dialog<String>(
-      AlertDialog(
-        title: const Text('Edit name'),
-        content: TextField(
-          controller: nameController,
-          decoration: const InputDecoration(hintText: 'Your full name'),
-          textCapitalization: TextCapitalization.words,
-        ),
-        actions: [
-          TextButton(onPressed: () => Get.back(), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () => Get.back(result: nameController.text.trim()),
-            child: const Text('Save'),
+    try {
+      final result = await Get.dialog<String>(
+        AlertDialog(
+          title: const Text('Edit name'),
+          content: TextField(
+            controller: nameController,
+            decoration: const InputDecoration(hintText: 'Your full name'),
+            textCapitalization: TextCapitalization.words,
           ),
-        ],
-      ),
-    );
-    if (result != null && result.isNotEmpty) {
-      await controller.updateDisplayName(result);
+          actions: [
+            TextButton(onPressed: () => Get.back(), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () => Get.back(result: nameController.text.trim()),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+      if (result != null && result.isNotEmpty) {
+        await controller.updateDisplayName(result);
+      }
+    } finally {
+      nameController.dispose();
     }
   }
 

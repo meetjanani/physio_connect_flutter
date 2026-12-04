@@ -7,6 +7,7 @@ import 'package:physio_connect/utils/theme/app_colors.dart';
 
 import '../../custom_widget/custom_button.dart';
 import '../../supabase/firebase_auth_controller.dart';
+import '../../utils/view_extension.dart';
 
 class OtpPage extends StatefulWidget {
   OtpPage({required this.verificationId, required this.phoneNumber, Key? key})
@@ -27,7 +28,14 @@ class _OtpPageState extends State<OtpPage> {
   @override
   void initState() {
     super.initState();
+    controller.pin.value = '';
     controller.startTimer();
+  }
+
+  @override
+  void dispose() {
+    controller.timer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -87,15 +95,12 @@ class _OtpPageState extends State<OtpPage> {
                             disabledBorderColor: AppColors.uploadImageDottedBorderColor,
                             enabledBorderColor: AppColors.uploadImageDottedBorderColor,
                             focusBorderColor: AppColors.uploadImageDottedBorderColor),
+                        onChanged: (pin) {
+                          controller.pin.value = pin;
+                        },
                         onCompleted: (pin) {
                           print("Completed: " + pin);
                           controller.pin.value = pin.toString();
-
-                          // if(controller.type != '1'){
-                          //   controller.verifyOTP(controller.data.id,pin);
-                          // }else{
-                          //   controller.vefifyForgotPassOtp(controller.userID, pin);
-                          // }
                         },
                       ),
                     ),
@@ -103,10 +108,17 @@ class _OtpPageState extends State<OtpPage> {
                     CustomButton(
                       text: 'Confirm',
                       onPressed: () {
+                        final otp = controller.pin.value.trim();
+                        if (otp.length != 6) {
+                          Get.showErrorSnackbar(
+                            'Please enter the 6-digit verification code.',
+                          );
+                          return;
+                        }
                         // verify OTP function
                         firebaseController.verifyOtpForLoginUser(
                           widget.verificationId,
-                          controller.pin.value,
+                          otp,
                           widget.phoneNumber,
                         );
                       },

@@ -131,13 +131,15 @@ class _HtmlEditorForDoctorNoteState extends State<HtmlEditorForDoctorNote> {
                       setState(() => isLoading = true);
                       try {
                         await widget.onSave(await controller.getText());
-                        Navigator.pop(context);
+                        if (!mounted) return;
+                        Navigator.pop(this.context);
                       } catch (e) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(this.context).showSnackBar(
                           SnackBar(content: Text("Error: ${e.toString()}")),
                         );
                       } finally {
-                        if (context.mounted) setState(() => isLoading = false);
+                        if (mounted) setState(() => isLoading = false);
                       }
                     },
                     child: isLoading
