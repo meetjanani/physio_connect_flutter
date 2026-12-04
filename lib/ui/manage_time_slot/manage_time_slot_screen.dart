@@ -315,16 +315,17 @@ class _ManageTimeSlotScreenState extends State<ManageTimeSlotScreen> {
   }
 
   Widget _slotTile(String time, bool enabled, int slotId) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        border: Border.all(
+        side: BorderSide(
           color: enabled
               ? AppColors.wellnessGreen.withValues(alpha: 0.35)
               : AppColors.border,
         ),
       ),
+      clipBehavior: Clip.antiAlias,
       child: SwitchListTile.adaptive(
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,

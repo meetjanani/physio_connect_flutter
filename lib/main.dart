@@ -17,7 +17,7 @@ import 'package:physio_connect/utils/theme/app_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:io';
 
-void main() async {
+Future<void> main() async {
   // Website: real paths (/dashboard) instead of /#/dashboard. Firebase
   // Hosting rewrites every app path to index.html, so refresh and deep links
   // work. No-op on Android/iOS.

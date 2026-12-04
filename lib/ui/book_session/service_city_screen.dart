@@ -22,8 +22,13 @@ class _ServiceCityScreenState extends State<ServiceCityScreen> {
   @override
   void initState() {
     super.initState();
-    controller.clearCoverageSelection();
-    controller.loadServiceCities();
+    // Reset after the first frame: changing Rx values during initState
+    // rebuilds Obx widgets mid-build ("setState() called during build").
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      controller.clearCoverageSelection();
+      controller.loadServiceCities();
+    });
   }
 
   @override

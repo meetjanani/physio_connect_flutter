@@ -40,6 +40,7 @@ PreferredSizeWidget commonAppBar(
                 maintainAnimation: true,
                 maintainState: true,
                 child: IconButton(
+                  tooltip: 'Back',
                   icon: Icon(Icons.arrow_back, color: Colors.white, size: 28),
                   onPressed: goBackOrHome,
                 ),

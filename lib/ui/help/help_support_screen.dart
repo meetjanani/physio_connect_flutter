@@ -144,7 +144,13 @@ class HelpSupportScreen extends StatelessWidget {
                   body,
                   style: TextStyle(color: AppColors.textSecondary, height: 1.4),
                 ),
-                if (actions != null) ...actions,
+                // ListTiles paint ink on the nearest Material; without this
+                // the card's background hides their tap splash.
+                if (actions != null)
+                  Material(
+                    type: MaterialType.transparency,
+                    child: Column(children: actions),
+                  ),
               ],
             ),
           ),
