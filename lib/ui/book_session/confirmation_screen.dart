@@ -79,7 +79,7 @@ class ConfirmationScreen extends StatelessWidget {
 
                         // Booking details
                         Container(
-                          padding: EdgeInsets.all(20),
+                          padding: EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: AppColors.surface,
                             borderRadius: BorderRadius.circular(16),
@@ -101,22 +101,13 @@ class ConfirmationScreen extends StatelessWidget {
                                       : controller.selectedDate.value;
                                   final slot = controller.timeSlotForDate(date) ??
                                       controller.selectedTimeSlot.value;
-                                  return Column(
-                                    children: [
-                                      _buildConfirmationItem(
-                                        title: 'Date',
-                                        value: dateFormatter.format(date),
-                                        icon: Icons.calendar_today,
-                                      ),
-                                      const SizedBox(height: 16),
-                                      const Divider(),
-                                      const SizedBox(height: 16),
-                                      _buildConfirmationItem(
-                                        title: 'Time',
-                                        value: slot?.time ?? '',
-                                        icon: Icons.access_time,
-                                      ),
-                                    ],
+                                  final time = slot?.time ?? '';
+                                  return _buildConfirmationItem(
+                                    title: 'Date & time',
+                                    value: time.isEmpty
+                                        ? dateFormatter.format(date)
+                                        : '${dateFormatter.format(date)} · $time',
+                                    icon: Icons.calendar_today,
                                   );
                                 }
 
@@ -227,11 +218,11 @@ class ConfirmationScreen extends StatelessWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.medicalBlue,
                     foregroundColor: AppColors.textOnDark,
-                    minimumSize: Size(double.infinity, 50),
+                    minimumSize: Size(double.infinity, 52),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    elevation: 2,
+                    elevation: 0,
                   ),
                   child: Text(
                     'Back to Home',

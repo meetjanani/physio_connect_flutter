@@ -107,7 +107,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
                   // Booking summary card
                   Container(
-                    padding: EdgeInsets.all(20),
+                    padding: EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
                       borderRadius: BorderRadius.circular(16),
@@ -132,64 +132,79 @@ class _PaymentScreenState extends State<PaymentScreen> {
                             ),
                           ),
                         ),
-                        SizedBox(height: 20),
+                        SizedBox(height: 12),
                         Obx(
                           () => Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Appointments (${controller.appointmentDates.length})',
-                                style: GoogleFonts.inter(
-                                  fontSize: 14,
-                                  color: AppColors.textMuted,
+                              if (controller.appointmentDates.length > 1)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Text(
+                                    '${controller.appointmentDates.length} sessions',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 13,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 6),
+                              // One row per session: date on the left, time
+                              // on the right (no separate, repeated "Time" row).
                               ...controller.appointmentDates.map((date) {
                                 final slot = controller.timeSlotForDate(date);
                                 final dateLabel =
-                                    DateFormat('dd-MMM-yyyy, EEE').format(date);
+                                    DateFormat('EEE, dd MMM yyyy').format(date);
                                 final timeLabel = slot?.time ?? 'N/A';
                                 return Padding(
-                                  padding: const EdgeInsets.only(bottom: 6),
-                                  child: Text(
-                                    '$dateLabel · $timeLabel',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textPrimary,
-                                    ),
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.calendar_today_rounded,
+                                        size: 18,
+                                        color: AppColors.medicalBlueDark,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          dateLabel,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.medicalBlueLight,
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                        child: Text(
+                                          timeLabel,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.medicalBlueDark,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 );
                               }),
                             ],
                           ),
                         ),
-                        SizedBox(height: 16),
 
-                        // Preferred / first session time (kept for single-day clarity)
-                        Obx(
-                          () {
-                            final allTimes = controller.appointmentDates
-                                .map((d) => controller.timeSlotForDate(d)?.time)
-                                .whereType<String>()
-                                .toSet();
-                            final value = allTimes.length == 1
-                                ? allTimes.first
-                                : '${allTimes.length} different times';
-                            return _buildSummaryItem(
-                              icon: Icons.access_time,
-                              title: allTimes.length == 1
-                                  ? 'Time'
-                                  : 'Session times',
-                              value: value.isEmpty ? 'N/A' : value,
-                            );
-                          },
-                        ),
-
-                        SizedBox(height: 24),
+                        SizedBox(height: 8),
                         Divider(),
-                        SizedBox(height: 24),
+                        SizedBox(height: 12),
 
                         // Price info
                         Row(
@@ -244,10 +259,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     decoration: BoxDecoration(
                       color: AppColors.surface,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.medicalBlue,
-                        width: 2,
-                      ),
+                      border: Border.all(color: AppColors.border),
                     ),
                     child: Row(
                       children: [
@@ -286,18 +298,22 @@ class _PaymentScreenState extends State<PaymentScreen> {
                               ),
                               SizedBox(height: 4),
                               Text(
-                                'Pay via Credit/Debit Card, UPI, or Net Banking',
+                                'UPI, Credit/Debit Card or Net Banking',
                                 style: GoogleFonts.inter(
                                   textStyle: TextStyle(
-                                    fontSize: 14,
-                                    color: AppColors.textMuted,
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
                                   ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        Icon(Icons.check_circle, color: AppColors.medicalBlue),
+                        Icon(
+                          Icons.lock_outline_rounded,
+                          size: 20,
+                          color: AppColors.wellnessGreenDark,
+                        ),
                       ],
                     ),
                   ),
@@ -371,11 +387,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.medicalBlue,
                               foregroundColor: AppColors.textOnDark,
-                              minimumSize: Size(double.infinity, 50),
+                              minimumSize: Size(double.infinity, 52),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              elevation: 2,
+                              elevation: 0,
                             ),
                             child: Text(
                               'Pay Now',
@@ -397,53 +413,6 @@ class _PaymentScreenState extends State<PaymentScreen> {
       ),
     ),
     ),
-    );
-  }
-
-  Widget _buildSummaryItem({
-    required IconData icon,
-    required String title,
-    required String value,
-  }) {
-    return Row(
-      children: [
-        Container(
-          padding: EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: AppColors.medicalBlueLight,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, color: AppColors.medicalBlueDark, size: 20),
-        ),
-        SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: GoogleFonts.inter(
-                  textStyle: TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ),
-              SizedBox(height: 4),
-              Text(
-                value,
-                style: GoogleFonts.inter(
-                  textStyle: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

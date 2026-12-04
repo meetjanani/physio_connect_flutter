@@ -282,6 +282,27 @@ class _DateTimeScreenState extends State<DateTimeScreen> {
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (conflictCount == 0 &&
+                        !canContinue &&
+                        !controller.isCheckingConflicts.value &&
+                        controller.appointmentDates.any(
+                          (d) => !controller.timeSlotByDate.containsKey(
+                            controller.dateKey(d),
+                          ),
+                        ))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          controller.appointmentDates.length > 1
+                              ? 'Select a time for every date to continue'
+                              : 'Select a time to continue',
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
                     if (conflictCount > 0)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
@@ -334,8 +355,8 @@ class _DateTimeScreenState extends State<DateTimeScreen> {
                         foregroundColor: AppColors.textOnDark,
                         disabledBackgroundColor: AppColors.border,
                         disabledForegroundColor: AppColors.textMuted,
-                        minimumSize: const Size(double.infinity, 50),
-                        elevation: 2,
+                        minimumSize: const Size(double.infinity, 52),
+                        elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -411,6 +432,7 @@ class _DateTimeScreenState extends State<DateTimeScreen> {
       slots: slots,
       selectedId: selectedId,
       onSelect: controller.selectPreferredTimeSlot,
+      groupByTimeOfDay: true,
     );
   }
 
