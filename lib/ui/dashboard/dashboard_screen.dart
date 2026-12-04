@@ -8,6 +8,7 @@ import 'package:physio_connect/utils/constants.dart';
 
 import '../../model/bookings_model.dart';
 import '../../route/route_module.dart';
+import '../../custom_widget/skeleton.dart';
 import '../../utils/common_appbar.dart';
 import '../../utils/theme/app_colors.dart';
 import '../../utils/units_extensions.dart';
@@ -26,6 +27,19 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   DashboardController controller = DashboardController.to;
 
+  /// The extended FAB covers the doctor cards' chevrons; shrink it to an
+  /// icon while the user scrolls down and expand it again near the top.
+  bool _fabExtended = true;
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    final shouldExtend = notification.metrics.pixels <= 24;
+    if (shouldExtend != _fabExtended) {
+      setState(() => _fabExtended = shouldExtend);
+    }
+    return false;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -40,7 +54,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final horizontalPadding = constraints.maxWidth < 360 ? 12.0 : 20.0;
-            return SingleChildScrollView(
+            return NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 horizontalPadding,
                 20,
@@ -88,11 +104,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   }),
                 ),
               ),
+            ),
             );
           },
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
+        isExtended: _fabExtended,
+        tooltip: 'Book Appointment',
         onPressed: () {
           Get.toNamed(AppPage.selectServiceCity);
           // Navigate to booking screen
@@ -113,39 +132,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   // Add these methods to your class
   Widget _buildNoAppointmentView() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Row(
       children: [
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: AppColors.medicalBlueLight.withValues(alpha: 0.45),
+            color: AppColors.medicalBlueLight.withValues(alpha: 0.7),
             shape: BoxShape.circle,
           ),
           child: Icon(
             Icons.event_busy,
-            size: 40,
-            color: AppColors.medicalBlueDark.withValues(alpha: 0.8),
+            size: 28,
+            color: AppColors.medicalBlueDark.withValues(alpha: 0.85),
           ),
         ),
-        const SizedBox(height: 20),
-        Text(
-          "No upcoming appointments",
-          textAlign: TextAlign.center,
-          style: GoogleFonts.inter(
-            textStyle: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          "Book your next session to continue your progress",
-          textAlign: TextAlign.center,
-          style: GoogleFonts.inter(
-            textStyle: TextStyle(color: AppColors.textSecondary, fontSize: 16),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "No upcoming appointments",
+                style: GoogleFonts.inter(
+                  textStyle: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                "Book your next session to continue your progress",
+                style: GoogleFonts.inter(
+                  textStyle: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -330,13 +357,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (directory.isLoadingCatalog.value && directory.doctors.isEmpty) {
       return const Padding(
         padding: EdgeInsets.only(top: 24),
-        child: Center(
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
+        child: SkeletonCardList(itemCount: 3, leadingSize: 64),
       );
     }
     final preview = directory.homePreviewDoctors;

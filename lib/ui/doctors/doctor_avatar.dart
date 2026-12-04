@@ -31,13 +31,9 @@ class DoctorAvatar extends StatelessWidget {
                 width: size,
                 height: size,
                 fit: BoxFit.cover,
-                placeholder: (_) => const Center(
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
+                // Show initials while the photo downloads instead of a
+                // spinner, so the card never looks empty or broken.
+                placeholder: (_) => _initials(),
                 errorWidget: (_) => _initials(),
               )
             : _initials(),
@@ -63,7 +59,10 @@ String doctorInitials(String? name) {
   final nameParts = (name ?? '')
       .trim()
       .split(RegExp(r'\s+'))
-      .where((part) => part.isNotEmpty && part.toLowerCase() != 'dr.')
+      .where((part) {
+        final lower = part.toLowerCase();
+        return part.isNotEmpty && lower != 'dr.' && lower != 'dr';
+      })
       .toList();
   if (nameParts.isEmpty) return '?';
   return nameParts.map((part) => part[0].toUpperCase()).take(2).join();
