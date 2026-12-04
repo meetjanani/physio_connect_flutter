@@ -16,11 +16,24 @@ extension ViewExtensions on void {
   }
 
   showErrorSnackbar(String? message) {
+    final text = (message == null || message.trim().isEmpty)
+        ? 'Something went wrong. Please try again.'
+        : message;
+    // Message only: a fixed title like "Something went wrong" made simple
+    // input prompts ("Please enter the 6-digit code") read like failures.
     Get.snackbar(
-      "Something went wrong",
-      (message == null || message.trim().isEmpty)
-          ? 'Please try again.'
-          : message,
+      '',
+      text,
+      titleText: const SizedBox.shrink(),
+      messageText: Text(
+        text,
+        style: GoogleFonts.inter(
+          color: Colors.white,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          height: 1.35,
+        ),
+      ),
       colorText: Colors.white,
       backgroundColor: AppColors.errorDark,
       icon: const Icon(Icons.error_outline, color: Colors.white),
