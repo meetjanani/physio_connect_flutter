@@ -7,7 +7,7 @@ import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/utils/common_appbar.dart';
 import 'package:physio_connect/utils/theme/app_colors.dart';
 
-import '../../custom_widget/physio_progress_bar.dart';
+import '../../custom_widget/skeleton.dart';
 import 'booking_controller.dart';
 
 class ServiceAreaScreen extends StatefulWidget {
@@ -55,10 +55,7 @@ class _ServiceAreaScreenState extends State<ServiceAreaScreen> {
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: controller.isLoading.value
-                ? Center(child: PhysioProgressBar(
-              card: false,
-              message: 'Loading Areas for ${city.cityStateName}..',
-            ))
+                ? const SkeletonCardList()
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

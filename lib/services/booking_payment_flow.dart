@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 
@@ -10,6 +9,7 @@ import '../model/create_razorpay_order_model.dart';
 import '../services/app_analytics.dart';
 import '../services/appointment_reminder_service.dart';
 import '../supabase/supabase_controller.dart';
+import '../custom_widget/physio_progress_bar.dart';
 import '../utils/theme/app_colors.dart';
 import 'razorpay_checkout.dart';
 import 'web_upi_payment_dialog.dart';
@@ -181,35 +181,7 @@ class BookingPaymentFlow {
     Get.dialog(
       PopScope(
         canPop: false,
-        child: Center(
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 40),
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const CircularProgressIndicator(color: AppColors.medicalBlue),
-                  const SizedBox(height: 16),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
-                      fontWeight: FontWeight.w500,
-                      fontSize: 14,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        child: PhysioProgressBar(message: message),
       ),
       barrierDismissible: false,
     );
@@ -226,7 +198,7 @@ class BookingPaymentFlow {
   }
 
   Future<void> _onSuccess(PaymentSuccessResponse response) async {
-    showBusy('Confirming your payment…');
+    showBusy('Confirming your payment…\nPlease don\'t close the app.');
     try {
       final ids = bookingIds();
       final result = await _supabase.callVerifyRazorPayPaymentForBookings(

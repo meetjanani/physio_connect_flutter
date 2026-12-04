@@ -27,7 +27,20 @@ class CatchedImageWidget extends StatelessWidget {
       width: width,
       height: height,
       fit: BoxFit.cover,
-      placeholder: (_) => const Center(child: CircularProgressIndicator()),
+      // Soft branded placeholder while the image downloads, instead of a
+      // large spinner in an empty white box.
+      placeholder: (_) => Container(
+        width: width,
+        height: height,
+        color: AppColors.medicalBlueLight,
+        child: const Center(
+          child: Icon(
+            Icons.healing,
+            size: 40,
+            color: AppColors.medicalBlue,
+          ),
+        ),
+      ),
       errorWidget: (_) => _fallback,
     );
   }
