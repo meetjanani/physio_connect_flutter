@@ -206,6 +206,39 @@ void main() {
     expect(find.text('Call Patient'), findsOneWidget);
   });
 
+  testWidgets('SessionBookingCard shows Join only while a session is open', (
+    tester,
+  ) async {
+    _setupHistoryController(asDoctor: false);
+    const meet = 'https://meet.google.com/abc-defg-hij';
+    BookingsModel online(int id, String status) => _sampleBooking(
+      id: id,
+      bookingStatus: status,
+      mode: 'online',
+      meetingUrl: meet,
+    );
+
+    await tester.pumpWidget(
+      GetMaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                SessionBookingCard(online(201, 'confirmed')),
+                SessionBookingCard(online(202, 'completed')),
+                SessionBookingCard(online(203, 'noShow')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(SessionBookingCard), findsNWidgets(3));
+    // Only the confirmed (open) session offers Join.
+    expect(find.text('Join'), findsOneWidget);
+  });
+
   testWidgets(
     'BookingDetailScreen shows Patient details (not Doctor) in doctor view',
     (tester) async {

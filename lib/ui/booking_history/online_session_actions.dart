@@ -25,6 +25,12 @@ class OnlineSessionActions extends StatelessWidget {
     if (!booking.isOnlineSession || !OnlineSession.isPaidOnline(booking)) {
       return const SizedBox.shrink();
     }
+    // On list cards, a finished or missed session has nothing left to join.
+    // The full Appointment Details page keeps the Meet link for reference.
+    final status = booking.bookingStatus.toLowerCase().replaceAll('_', '');
+    if (compact && (status == 'completed' || status == 'noshow')) {
+      return const SizedBox.shrink();
+    }
     final url = OnlineSession.meetingUrl(booking);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
