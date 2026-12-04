@@ -16,13 +16,29 @@ extension ViewExtensions on void {
   }
 
   showErrorSnackbar(String? message) {
-    Get.snackbar("There was a problem", message!,
-        colorText: Colors.white, backgroundColor: Colors.red);
+    Get.snackbar(
+      "Something went wrong",
+      (message == null || message.trim().isEmpty)
+          ? 'Please try again.'
+          : message,
+      colorText: Colors.white,
+      backgroundColor: AppColors.errorDark,
+      icon: const Icon(Icons.error_outline, color: Colors.white),
+      margin: const EdgeInsets.all(12),
+      borderRadius: 12,
+    );
   }
 
   showSuccessSnackbar(String? message) {
-    Get.snackbar("Success", message!,
-        colorText: Colors.black, backgroundColor: Colors.greenAccent);
+    Get.snackbar(
+      "Success",
+      message ?? '',
+      colorText: Colors.white,
+      backgroundColor: AppColors.wellnessGreenDark,
+      icon: const Icon(Icons.check_circle_outline, color: Colors.white),
+      margin: const EdgeInsets.all(12),
+      borderRadius: 12,
+    );
   }
 
   showSnackbar(String? title,String? message) {

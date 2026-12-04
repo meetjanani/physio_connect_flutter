@@ -139,7 +139,7 @@ class FirebaseAuthController extends GetxController {
         },
         verificationFailed: (FirebaseAuthException e) {
           _hideProgressDialog();
-          Get.showErrorSnackbar(e.message);
+          Get.showErrorSnackbar(friendlyAuthError(e));
         },
         codeSent: (String verificationId, int? resendToken) {
           _hideProgressDialog();
@@ -151,7 +151,7 @@ class FirebaseAuthController extends GetxController {
       );
     } on FirebaseAuthException catch (e) {
       _hideProgressDialog();
-      Get.showErrorSnackbar(e.message);
+      Get.showErrorSnackbar(friendlyAuthError(e));
     } catch (e) {
       _hideProgressDialog();
       print(e.toString());
@@ -205,11 +205,10 @@ class FirebaseAuthController extends GetxController {
       });
     } catch (e) {
       _hideProgressDialog(); // dismiss progress bar
-      if (e is FirebaseAuthException && e.code == 'invalid-verification-code') {
-        print("codeSent exception");
-        Get.showErrorSnackbar('${e.code} - ${e.message}');
+      if (e is FirebaseAuthException) {
+        Get.showErrorSnackbar(friendlyAuthError(e));
       } else {
-        Get.showErrorSnackbar('Firebase error occured.');
+        Get.showErrorSnackbar('We couldn\'t verify the code. Please try again.');
       }
     }
   }
@@ -255,7 +254,10 @@ class FirebaseAuthController extends GetxController {
       }
     } catch (e) {
       _hideProgressDialog();
-      Get.showErrorSnackbar('Failed to register user: $e');
+      debugPrint('Failed to register user: $e');
+      Get.showErrorSnackbar(
+        'We couldn\'t create your account. Please try again.',
+      );
     }
     isLoginRequest = false;
   }
@@ -269,4 +271,27 @@ class FirebaseAuthController extends GetxController {
     setUserModel(UserModelSupabase.fromJson(response[0]));
     return UserModelSupabase.fromJson(response[0]);
   }*/
+}
+
+/// Turns Firebase phone-auth errors into short messages a patient can act on,
+/// instead of showing raw codes like `invalid-verification-code - ...`.
+String friendlyAuthError(FirebaseAuthException e) {
+  switch (e.code) {
+    case 'invalid-verification-code':
+      return 'That code is incorrect. Please check the SMS and try again.';
+    case 'session-expired':
+    case 'code-expired':
+      return 'This code has expired. Tap Resend OTP to get a new one.';
+    case 'invalid-phone-number':
+      return 'Please enter a valid mobile number.';
+    case 'too-many-requests':
+    case 'quota-exceeded':
+      return 'Too many attempts. Please wait a few minutes and try again.';
+    case 'network-request-failed':
+      return 'No internet connection. Please check your network and try again.';
+    case 'user-disabled':
+      return 'This account has been disabled. Please contact support.';
+    default:
+      return 'We couldn\'t verify your number. Please try again.';
+  }
 }

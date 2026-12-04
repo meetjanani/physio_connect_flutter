@@ -1,6 +1,8 @@
 // lib/ui/booking/history/booking_history_controller.dart
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:physio_connect/utils/view_extension.dart';
@@ -131,7 +133,10 @@ class BookingHistoryController extends GetxController {
         _reconcileUnpaidBookings(response);
       } catch (e) {
         if (token != _fetchToken) return;
-        showErrorSnackbar('Could not load bookings: $e');
+        debugPrint('Could not load bookings: $e');
+        showErrorSnackbar(
+          'Could not load your bookings. Please check your connection and try again.',
+        );
       } finally {
         if (token == _fetchToken) isLoading.value = false;
       }
