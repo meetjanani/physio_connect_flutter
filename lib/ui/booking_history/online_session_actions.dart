@@ -46,9 +46,9 @@ class OnlineSessionActions extends StatelessWidget {
               style: GoogleFonts.inter(fontWeight: FontWeight.w700),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.medicalBlueDark,
+              backgroundColor: AppColors.medicalBlue,
               foregroundColor: AppColors.textOnDark,
-              minimumSize: Size(double.infinity, compact ? 40 : 48),
+              minimumSize: Size(double.infinity, compact ? 44 : 52),
             ),
           )
         else if (OnlineSession.isPaidOnline(booking))

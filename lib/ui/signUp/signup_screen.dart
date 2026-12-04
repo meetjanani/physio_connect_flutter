@@ -133,9 +133,6 @@ class _SignupScreenState extends State<SignupScreen> {
                             controller.registerUser();
                           },
                           isLoading: false,
-                          gradient: const LinearGradient(
-                            colors: AppColors.primaryGradientColors,
-                          ),
                         ),
                         SizedBox(
                           height: 16,

@@ -138,9 +138,6 @@ class _LoginScreenState extends State<LoginScreen> {
             text: 'Sign In',
             onPressed: _handleLogin,
             isLoading: controller.isLoading.value,
-            gradient: const LinearGradient(
-              colors: AppColors.primaryGradientColors,
-            ),
           ),
         ],
       ),
