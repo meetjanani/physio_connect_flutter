@@ -108,10 +108,21 @@ class PushNotificationService {
     if (kDebugMode) {
       print('Push permission: ${settings.authorizationStatus}');
     }
-    try {
-      await messaging.subscribeToTopic('recommendation');
-    } catch (_) {}
+    // Not awaited: this runs before runApp(), and when FCM registration fails
+    // (e.g. Google Play services out of date) the future never completes,
+    // which left the app stuck on the native splash (ANR).
+    unawaited(
+      messaging
+          .subscribeToTopic('recommendation')
+          .timeout(_fcmTimeout)
+          .catchError((Object e) {
+        debugPrint('Push: topic subscription failed: $e');
+      }),
+    );
   }
+
+  /// Upper bound for FCM calls that can hang forever when registration fails.
+  static const _fcmTimeout = Duration(seconds: 15);
 
   Future<void> _initLocalNotifications() async {
     const android = AndroidInitializationSettings('@drawable/ic_stat_notification');
@@ -233,17 +244,19 @@ class PushNotificationService {
 
   Future<String?> _fetchToken() async {
     final messaging = FirebaseMessaging.instance;
-    if (!kIsWeb) return messaging.getToken();
+    // getToken() can hang forever when FCM registration fails; callers (e.g.
+    // DashboardController.onInit) await this before loading other data.
+    if (!kIsWeb) return messaging.getToken().timeout(_fcmTimeout);
 
     if (!await messaging.isSupported()) return null;
     final vapidKey = firebaseWebVapidKey.isEmpty ? null : firebaseWebVapidKey;
     try {
-      return await messaging.getToken(vapidKey: vapidKey);
+      return await messaging.getToken(vapidKey: vapidKey).timeout(_fcmTimeout);
     } catch (e) {
       // First call can race the service worker activating (often on iOS).
       debugPrint('Push: web getToken failed, retrying: $e');
       await Future<void>.delayed(const Duration(seconds: 2));
-      return messaging.getToken(vapidKey: vapidKey);
+      return messaging.getToken(vapidKey: vapidKey).timeout(_fcmTimeout);
     }
   }
 

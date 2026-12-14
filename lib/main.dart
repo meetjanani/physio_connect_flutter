@@ -6,20 +6,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:physio_connect/base_code/base_binding.dart';
 import 'package:physio_connect/firebase_web_options.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/services/push/push_notification_service.dart';
-import 'package:physio_connect/ui/splash_screen.dart';
 import 'package:physio_connect/services/app_analytics.dart';
 import 'package:physio_connect/services/appointment_reminder_service.dart';
 import 'package:physio_connect/utils/theme/app_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:io';
 
-void main() async {
+Future<void> main() async {
   // Website: real paths (/dashboard) instead of /#/dashboard. Firebase
   // Hosting rewrites every app path to index.html, so refresh and deep links
   // work. No-op on Android/iOS.
@@ -62,7 +60,9 @@ void main() async {
     try {
       await PushNotificationService.instance.requestMobilePermission();
     } catch (_) {}
-    requestLocationPermission();
+    // Location is NOT requested at launch. It is asked for only when the
+    // patient taps "Use current location" on the home-visit address field
+    // (Play "Minimum Scope Location" policy).
   }
   await Supabase.initialize(
     url: 'https://cjnxrkzrmeetzragwrlm.supabase.co',
@@ -95,14 +95,6 @@ Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
     print('Message notification: ${message.notification?.title}');
     print('Message notification: ${message.notification?.body}');
   }
-}
-
-Future<void> requestLocationPermission() async {
-  LocationPermission permission = await Geolocator.checkPermission();
-  if (permission == LocationPermission.denied) {
-    permission = await Geolocator.requestPermission();
-  }
-  // Handle deniedForever, granted, etc. as needed
 }
 
 class MyApp extends StatefulWidget {

@@ -6,7 +6,6 @@ import 'package:otp_text_field/otp_field.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/utils/view_extension.dart';
 
-import '../../base_code/base_binding.dart';
 import '../../model/user_model.dart';
 import '../../supabase/firebase_auth_controller.dart';
 

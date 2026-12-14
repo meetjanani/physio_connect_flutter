@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:physio_connect/model/doctor_model.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/utils/common_appbar.dart';
 import 'package:physio_connect/utils/theme/app_colors.dart';
@@ -70,7 +69,7 @@ class _SelectDoctorScreenState extends State<SelectDoctorScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Experienced clinicians serving $area in $city.',
+                        'Experienced clinicians serving ${area.areaName} in ${city.cityStateName}.',
                         style: GoogleFonts.inter(
                           fontSize: 14,
                           color: AppColors.textSecondary,

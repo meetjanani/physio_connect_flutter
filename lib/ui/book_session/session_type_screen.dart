@@ -7,6 +7,7 @@ import 'package:physio_connect/utils/theme/app_colors.dart';
 
 import '../../model/session_type_model.dart';
 import '../../route/route_module.dart';
+import '../../custom_widget/skeleton.dart';
 import '../../utils/cached_network_image.dart';
 import 'booking_controller.dart';
 
@@ -22,10 +23,10 @@ class SessionTypeScreen extends StatelessWidget {
       body: SafeArea(
         child: Obx(
           () => controller.isLoading.value
-              ? Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.medicalBlue,
-                  ),
+              ? const SkeletonCardList(
+                  itemCount: 3,
+                  leadingSize: 96,
+                  padding: EdgeInsets.all(16),
                 )
               : ListView(
                   padding: EdgeInsets.all(16),
@@ -195,18 +196,17 @@ class SessionTypeScreen extends StatelessWidget {
                       ],
                     ),
                     SizedBox(height: 8),
-                    if (session.description != null)
-                      Text(
-                        session.description,
-                        style: GoogleFonts.inter(
-                          textStyle: TextStyle(
-                            fontSize: 14,
-                            color: AppColors.textSecondary,
-                          ),
+                    Text(
+                      session.description,
+                      style: GoogleFonts.inter(
+                        textStyle: TextStyle(
+                          fontSize: 14,
+                          color: AppColors.textSecondary,
                         ),
-                        maxLines: 10,
-                        overflow: TextOverflow.visible,
                       ),
+                      maxLines: 10,
+                      overflow: TextOverflow.visible,
+                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [

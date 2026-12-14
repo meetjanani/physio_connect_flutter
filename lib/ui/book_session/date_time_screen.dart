@@ -33,9 +33,7 @@ class _DateTimeScreenState extends State<DateTimeScreen> {
     super.initState();
     controller.initializeEmailFromProfile();
     _fetchTimeSlotAfterDateSelection(DateTime.now());
-    if (!controller.isSelectedOnline) {
-      fetchAndSetCurrentLocation();
-    }
+    // Location is fetched only when the user taps "Use current location".
   }
 
   @override
@@ -284,6 +282,27 @@ class _DateTimeScreenState extends State<DateTimeScreen> {
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (conflictCount == 0 &&
+                        !canContinue &&
+                        !controller.isCheckingConflicts.value &&
+                        controller.appointmentDates.any(
+                          (d) => !controller.timeSlotByDate.containsKey(
+                            controller.dateKey(d),
+                          ),
+                        ))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          controller.appointmentDates.length > 1
+                              ? 'Select a time for every date to continue'
+                              : 'Select a time to continue',
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
                     if (conflictCount > 0)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
@@ -336,8 +355,8 @@ class _DateTimeScreenState extends State<DateTimeScreen> {
                         foregroundColor: AppColors.textOnDark,
                         disabledBackgroundColor: AppColors.border,
                         disabledForegroundColor: AppColors.textMuted,
-                        minimumSize: const Size(double.infinity, 50),
-                        elevation: 2,
+                        minimumSize: const Size(double.infinity, 52),
+                        elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -413,6 +432,7 @@ class _DateTimeScreenState extends State<DateTimeScreen> {
       slots: slots,
       selectedId: selectedId,
       onSelect: controller.selectPreferredTimeSlot,
+      groupByTimeOfDay: true,
     );
   }
 
@@ -914,10 +934,43 @@ class _DateTimeScreenState extends State<DateTimeScreen> {
     });
   }
 
+  /// Returns true when the app may read the device location, asking the user
+  /// only at this moment (the "Use current location" tap), never at launch.
+  Future<bool> _ensureLocationPermission() async {
+    if (!kIsWeb && !await Geolocator.isLocationServiceEnabled()) {
+      controller.showErrorSnackbar(
+        'Turn on location services, or type your address manually.',
+      );
+      return false;
+    }
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.deniedForever) {
+      controller.showErrorSnackbar(
+        'Location permission is blocked. Enable it in Settings, or type your address manually.',
+      );
+      return false;
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.unableToDetermine) {
+      return false;
+    }
+    return true;
+  }
+
   Future<void> fetchAndSetCurrentLocation() async {
     try {
+      if (!await _ensureLocationPermission()) return;
+      // One-time foreground fix for the home-visit address. If the user
+      // grants only "Approximate" on Android 12+, this still works and they
+      // can correct the prefilled address by hand.
       Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 20),
+        ),
       );
       controller.latitudeOfAddress.value = position.latitude.toString();
       controller.longitudeOfAddress.value = position.longitude.toString();

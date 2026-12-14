@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:physio_connect/custom_widget/physio_progress_bar.dart';
+import 'package:physio_connect/custom_widget/skeleton.dart';
 import 'package:physio_connect/model/doctor_model.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/ui/doctors/doctor_directory_card.dart';
@@ -38,12 +38,7 @@ class _DoctorListScreenState extends State<DoctorListScreen> {
           padding: const EdgeInsets.all(18),
           child: Obx(() {
             if (controller.isLoadingCatalog.value && controller.doctors.isEmpty) {
-              return const Center(
-                child: PhysioProgressBar(
-                  card: false,
-                  message: 'Loading physiotherapists…',
-                ),
-              );
+              return const SkeletonCardList(itemCount: 5, leadingSize: 64);
             }
             if (controller.catalogError.value.isNotEmpty &&
                 controller.doctors.isEmpty) {

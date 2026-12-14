@@ -47,6 +47,12 @@ class ProfileAboutUsController extends GetxController {
       userModelSupabase.value = await authController.fetchUserProfile(
         mobileNumber,
       );
+      isDoctor.value = isDoctorTypeUser(userModelSupabase.value);
+    }
+    if (!isDoctor.value) {
+      doctor.value = null;
+    } else if (doctor.value?.id == null) {
+      await fetchDoctorProfile();
     }
   }
 

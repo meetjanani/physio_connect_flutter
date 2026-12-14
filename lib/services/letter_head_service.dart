@@ -1,13 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:physio_connect/utils/theme/app_colors.dart';
 import 'package:printing/printing.dart';
 
-import '../utils/units_extensions.dart';
 
 class LetterHeadData {
   final String patientName;

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:physio_connect/ui/doctors/doctor_avatar.dart';
 import 'package:physio_connect/utils/app_network_image.dart';
 import 'package:get/get.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/custom_widget/booking_reminder_opt_in_card.dart';
 import 'package:physio_connect/custom_widget/physio_progress_bar.dart';
+import 'package:physio_connect/ui/help/help_support_screen.dart';
 import 'package:physio_connect/ui/profile/profile_about_us_controller.dart';
 import 'package:physio_connect/utils/common_appbar.dart';
 import 'package:physio_connect/utils/theme/app_colors.dart';
@@ -28,11 +30,28 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
     controller.fetchUserProfile();
   }
 
+  Widget _profileInitials() {
+    return Container(
+      width: 80,
+      height: 80,
+      color: AppColors.medicalBlueLight,
+      alignment: Alignment.center,
+      child: Text(
+        doctorInitials(controller.userModelSupabase.value?.name),
+        style: const TextStyle(
+          fontSize: 26,
+          fontWeight: FontWeight.w700,
+          color: AppColors.medicalBlueDark,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PhysioProgressOverlay(
       isLoading: controller.isLoading,
-      message: 'Looking after your profile…',
+      message: 'Loading your profile…',
       child: Scaffold(
         appBar: commonAppBar("Profile"),
         body: SingleChildScrollView(
@@ -132,21 +151,13 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                               fit: BoxFit.cover,
                                               width: 80,
                                               height: 80,
-                                              placeholder: (_) => const Center(
-                                                child: SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                      ),
-                                                ),
-                                              ),
+                                              // Initials while loading or if
+                                              // there's no photo (the old white
+                                              // icon was invisible on white).
+                                              placeholder: (_) =>
+                                                  _profileInitials(),
                                               errorWidget: (_) =>
-                                                  const Icon(
-                                                    Icons.person,
-                                                    color: Colors.white,
-                                                  ),
+                                                  _profileInitials(),
                                             ),
                                           ),
                                         ),
@@ -227,8 +238,9 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                                           .value
                                                           ?.userType ??
                                                       '')) +
-                                            '~' +
-                                            '${controller.userModelSupabase.value?.id.toString() ?? ''}',
+                                            (controller.userModelSupabase.value?.id == null
+                                                ? ''
+                                                : ' · ID ${controller.userModelSupabase.value?.id}'),
                                         style: TextStyle(
                                           color:
                                               isAdminTypeUser(
@@ -249,11 +261,14 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                       ),
                                     ),
 
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    // Phone and email on separate lines so a long
+                                    // email isn't cut off.
+                                    Column(
+                                      mainAxisSize: MainAxisSize.min,
                                       children: [
                                         // User phone with icon
-                                        Expanded(
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(vertical: 3),
                                           child: Row(
                                             mainAxisAlignment:
                                             MainAxisAlignment.center,
@@ -277,7 +292,8 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                             ],
                                           ),
                                         ),
-                                        Expanded(
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(vertical: 3),
                                           child: Row(
                                             mainAxisAlignment:
                                             MainAxisAlignment.center,
@@ -696,10 +712,10 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                               side: const BorderSide(
                                 color: AppColors.medicalBlue,
                               ),
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              minimumSize: const Size(double.infinity, 56),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              minimumSize: const Size(double.infinity, 52),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(12),
                               ),
                             ),
                             icon: const Icon(Icons.schedule, size: 22),
@@ -714,33 +730,59 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                                 Get.toNamed(AppPage.manageTimeSlot),
                           ),
                         ),
+                      // Doctors have no About Us tab; keep support one tap away.
+                      if (isDoctorTypeUser(controller.userModelSupabase.value))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.medicalBlueDark,
+                              side: const BorderSide(
+                                color: AppColors.medicalBlue,
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              minimumSize: const Size(double.infinity, 52),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: const Icon(Icons.support_agent, size: 22),
+                            label: const Text(
+                              'Help & Support',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onPressed: () => Get.to(
+                              () => const HelpSupportScreen(showBack: true),
+                            ),
+                          ),
+                        ),
 
                       // Logout button
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.error,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          minimumSize: const Size(double.infinity, 56),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.errorDark,
+                          side: const BorderSide(
+                            color: AppColors.error,
+                            width: 1.5,
                           ),
-                          elevation: 4,
-                          shadowColor: AppColors.error.withOpacity(0.3),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          minimumSize: const Size(double.infinity, 52),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
-                        icon: const Icon(Icons.logout, size: 24),
+                        icon: const Icon(Icons.logout, size: 22),
                         label: const Text(
                           "Logout",
                           style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         onPressed: () {
-                          // Logout action
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text("Logout pressed")),
-                          );
                           controller.logout();
                         },
                       ),
@@ -782,25 +824,29 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
     final nameController = TextEditingController(
       text: controller.userModelSupabase.value?.name ?? '',
     );
-    final result = await Get.dialog<String>(
-      AlertDialog(
-        title: const Text('Edit name'),
-        content: TextField(
-          controller: nameController,
-          decoration: const InputDecoration(hintText: 'Your full name'),
-          textCapitalization: TextCapitalization.words,
-        ),
-        actions: [
-          TextButton(onPressed: () => Get.back(), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () => Get.back(result: nameController.text.trim()),
-            child: const Text('Save'),
+    try {
+      final result = await Get.dialog<String>(
+        AlertDialog(
+          title: const Text('Edit name'),
+          content: TextField(
+            controller: nameController,
+            decoration: const InputDecoration(hintText: 'Your full name'),
+            textCapitalization: TextCapitalization.words,
           ),
-        ],
-      ),
-    );
-    if (result != null && result.isNotEmpty) {
-      await controller.updateDisplayName(result);
+          actions: [
+            TextButton(onPressed: () => Get.back(), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () => Get.back(result: nameController.text.trim()),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      );
+      if (result != null && result.isNotEmpty) {
+        await controller.updateDisplayName(result);
+      }
+    } finally {
+      nameController.dispose();
     }
   }
 

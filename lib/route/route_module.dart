@@ -9,8 +9,10 @@ import '../ui/admin/admin_catalog_screen.dart';
 import '../ui/admin/admin_dashboard_screen.dart';
 import '../ui/admin/admin_doctor_commission_screen.dart';
 import '../ui/admin/admin_doctors_screen.dart';
+import '../ui/admin/admin_insights_screen.dart';
 import '../ui/admin/admin_management_hub_screen.dart';
 import '../ui/admin/admin_ops_screen.dart';
+import '../ui/admin/admin_patients_screen.dart';
 import '../ui/admin/admin_users_screen.dart';
 import '../ui/book_session/booking_session_bindings.dart';
 import '../ui/book_session/confirmation_screen.dart';
@@ -67,8 +69,11 @@ class AppPage {
   static const String adminDoctors = '/admin-doctors';
   static const String adminUsers = '/admin-users';
   static const String adminCatalog = '/admin-catalog';
+  static const String adminInsights = '/admin-insights';
+  static const String adminPatients = '/admin-patients';
 
-  /// Ops queue on one tab: 'payments', 'meet', 'payouts' or 'ratings'.
+  /// Ops queue on one tab: 'payments', 'meet', 'unclosed', 'payouts' or
+  /// 'ratings'.
   static String adminOpsFor({required String tab}) => '$adminOps?tab=$tab';
 
   /// Catalog on one tab: 'cities', 'areas', 'sessions' or 'slots'.
@@ -250,6 +255,18 @@ class AppPage {
       name: AppPage.adminCatalog,
       page: () => AdminCatalogScreen(
         initialTab: Get.parameters['tab'] ?? 'cities',
+      ),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminInsights,
+      page: () => const AdminInsightsScreen(),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminPatients,
+      page: () => AdminPatientsScreen(
+        initialSegment: Get.parameters['segment'] ?? 'lapsed',
       ),
       middlewares: [AuthGuard(), AdminGuard()],
     ),

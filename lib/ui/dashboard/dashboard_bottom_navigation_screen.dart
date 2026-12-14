@@ -8,6 +8,9 @@ import '../../route/route_guards.dart';
 import '../admin/admin_dashboard_screen.dart';
 import '../admin/admin_doctor_commission_screen.dart';
 import '../admin/admin_management_hub_screen.dart';
+import '../doctor_practice/doctor_earnings_overview_screen.dart';
+import '../doctor_practice/doctor_patients_screen.dart';
+import '../doctor_practice/doctor_today_screen.dart';
 import '../../utils/constants.dart';
 import '../booking_history/booking_history_screen.dart';
 import '../profile/profile_about_us_screen.dart';
@@ -27,6 +30,7 @@ class _DashboardBottomNavigationScreenState
 
   List<Widget> _buildScreens = [];
   bool _isAdmin = false;
+  bool _isDoctor = false;
   bool _ready = false;
 
   @override
@@ -36,6 +40,7 @@ class _DashboardBottomNavigationScreenState
       setState(() {
         controller.userModelSupabase = value;
         _isAdmin = isAdminTypeUser(value);
+        _isDoctor = !_isAdmin && isDoctorTypeUser(value);
         AdminGuard.markAdminSession(_isAdmin);
         _initializeScreens();
         _ready = true;
@@ -52,6 +57,16 @@ class _DashboardBottomNavigationScreenState
         const AdminDoctorCommissionScreen(),
         BookingHistoryScreen(),
         const AdminManagementHubScreen(),
+        ProfileAboutUsScreen(),
+      ];
+      return;
+    }
+    if (_isDoctor) {
+      _buildScreens = [
+        const DoctorTodayScreen(),
+        BookingHistoryScreen(),
+        const DoctorPatientsScreen(),
+        const DoctorEarningsOverviewScreen(),
         ProfileAboutUsScreen(),
       ];
       return;
@@ -106,9 +121,43 @@ class _DashboardBottomNavigationScreenState
     ];
   }
 
+  List<BottomNavigationBarItem> _doctorItems() {
+    return const [
+      BottomNavigationBarItem(
+        icon: Icon(Icons.today_outlined),
+        activeIcon: Icon(Icons.today),
+        label: 'Today',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.history),
+        activeIcon: Icon(Icons.history),
+        label: 'Bookings',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.people_outline),
+        activeIcon: Icon(Icons.people),
+        label: 'Patients',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.account_balance_wallet_outlined),
+        activeIcon: Icon(Icons.account_balance_wallet),
+        label: 'Earnings',
+      ),
+      BottomNavigationBarItem(
+        icon: Icon(Icons.person_outline),
+        activeIcon: Icon(Icons.person),
+        label: 'Profile',
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final items = _isAdmin ? _adminItems() : [
+    final items = _isAdmin
+        ? _adminItems()
+        : _isDoctor
+        ? _doctorItems()
+        : [
       BottomNavigationBarItem(
         icon: Icon(Icons.home_outlined),
         activeIcon: Icon(Icons.home),

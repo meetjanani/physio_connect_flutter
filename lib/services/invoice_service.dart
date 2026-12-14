@@ -278,7 +278,7 @@ class InvoiceService {
                   pw.Row(
                     children: [
                       pw.Expanded(
-                        child: _buildInfoRow('Doctor', doctor?.name ?? 'N/A'),
+                        child: _buildInfoRow('Doctor', doctor.name ?? 'N/A'),
                       ),
                       if (doctor.degree?.isNotEmpty == true)
                         pw.Expanded(

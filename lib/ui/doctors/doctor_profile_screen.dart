@@ -205,14 +205,7 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
         : 'Physiotherapist serving ${coverage.map((c) => c.label).join(', ')}.';
     return _section(
       title: 'About',
-      child: Text(
-        bio.isNotEmpty ? bio : fallback,
-        style: GoogleFonts.inter(
-          fontSize: 14,
-          height: 1.45,
-          color: AppColors.textPrimary,
-        ),
-      ),
+      child: _ExpandableBio(text: bio.isNotEmpty ? formatBio(bio) : fallback),
     );
   }
 
@@ -411,62 +404,137 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
 
   Future<DoctorCoverage?> _pickCoverage(List<DoctorCoverage> coverage) {
     return Get.bottomSheet<DoctorCoverage>(
-      Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Choose an area',
-              style: GoogleFonts.inter(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
+      Material(
+        color: AppColors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Choose an area',
+                style: GoogleFonts.inter(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'This physiotherapist visits more than one area.',
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                color: AppColors.textSecondary,
+              const SizedBox(height: 4),
+              Text(
+                'This physiotherapist visits more than one area.',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 360),
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: coverage.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final item = coverage[index];
-                  return ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: AppColors.border),
-                    ),
-                    title: Text(
-                      item.area.areaName,
-                      style: GoogleFonts.inter(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: item.city == null
-                        ? null
-                        : Text(item.city!.cityStateName),
-                    onTap: () => Get.back(result: item),
-                  );
-                },
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 360),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: coverage.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final item = coverage[index];
+                    return ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: AppColors.border),
+                      ),
+                      title: Text(
+                        item.area.areaName,
+                        style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: item.city == null
+                          ? null
+                          : Text(item.city!.cityStateName),
+                      onTap: () => Get.back(result: item),
+                    );
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       isScrollControlled: true,
+    );
+  }
+}
+
+/// Makes a free-text bio easier to read without changing the stored data:
+/// inline `*` bullets become a bulleted list, and runs of 2+ spaces (which
+/// is how line breaks survive in many saved bios) become new lines.
+String formatBio(String raw) {
+  var text = raw.replaceAll('\r\n', '\n');
+  text = text.replaceAll(RegExp(r'[ \t]{2,}'), '\n');
+  text = text.replaceAll(RegExp(r'\s*\*\s*'), '\n• ');
+  text = text.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  return text.trim();
+}
+
+class _ExpandableBio extends StatefulWidget {
+  const _ExpandableBio({required this.text});
+
+  final String text;
+
+  @override
+  State<_ExpandableBio> createState() => _ExpandableBioState();
+}
+
+class _ExpandableBioState extends State<_ExpandableBio> {
+  static const _collapsedLines = 6;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = GoogleFonts.inter(
+      fontSize: 14,
+      height: 1.5,
+      color: AppColors.textPrimary,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          maxLines: _collapsedLines,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final overflows = painter.didExceedMaxLines;
+        painter.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.text,
+              style: style,
+              maxLines: _expanded ? null : _collapsedLines,
+              overflow: _expanded ? null : TextOverflow.ellipsis,
+            ),
+            if (overflows)
+              TextButton(
+                onPressed: () => setState(() => _expanded = !_expanded),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  _expanded ? 'Show less' : 'Read more',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.medicalBlueDark,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -1,4 +1,3 @@
-import 'dart:convert';
 
 import 'package:json_annotation/json_annotation.dart';
 part 'create_razorpay_order_model.g.dart';
@@ -39,7 +38,7 @@ class CreateRazorPayOrderModel {
 
   factory CreateRazorPayOrderModel.fromJson(Map<String, dynamic> json) {
     return CreateRazorPayOrderModel(
-      success: json['success'] as bool ?? false,
+      success: json['success'] as bool? ?? false,
       orderId: json['orderId']?.toString() ?? "",
       amount: _parseInt(json['amount']) ?? 0,
       currency: json['currency']?.toString() ?? "",
@@ -82,9 +81,9 @@ class CreateRazorPayOrderModel {
 
   bool get hasWebPaymentOption => paymentLinkUrl != null || qrCodeUrl != null;
 
-  bool get hasOrder => success && (orderId?.isNotEmpty ?? false);
+  bool get hasOrder => success && orderId.isNotEmpty;
 
   bool get isExistingOrder =>
       success &&
-      (message?.toLowerCase().contains('existing') ?? false);
+      message.toLowerCase().contains('existing');
 }

@@ -6,6 +6,7 @@ import '../../model/bookings_model.dart';
 import '../../supabase/admin_supabase_controller.dart';
 import '../../supabase/supabase_controller.dart';
 import '../../utils/common_appbar.dart';
+import '../../utils/enum.dart';
 import '../../utils/theme/app_colors.dart';
 import '../../utils/theme/app_spacing.dart';
 import '../../utils/view_extension.dart';
@@ -17,7 +18,7 @@ import 'admin_widgets.dart';
 class AdminOpsScreen extends StatefulWidget {
   const AdminOpsScreen({super.key, this.initialTab = 'payments'});
 
-  /// 'payments', 'meet', 'payouts' or 'ratings'.
+  /// 'payments', 'meet', 'unclosed', 'payouts' or 'ratings'.
   final String initialTab;
 
   @override
@@ -25,7 +26,13 @@ class AdminOpsScreen extends StatefulWidget {
 }
 
 class _AdminOpsScreenState extends State<AdminOpsScreen> {
-  static const List<String> _tabs = ['payments', 'meet', 'payouts', 'ratings'];
+  static const List<String> _tabs = [
+    'payments',
+    'meet',
+    'unclosed',
+    'payouts',
+    'ratings',
+  ];
 
   final AdminSupabaseController _admin = AdminSupabaseController.to;
   final SupabaseController _supabase = SupabaseController.to;
@@ -34,6 +41,8 @@ class _AdminOpsScreenState extends State<AdminOpsScreen> {
   String? _error;
   List<List<BookingsModel>> _stuckGroups = [];
   List<BookingsModel> _missingMeet = [];
+  List<BookingsModel> _unclosed = [];
+  bool _closingAll = false;
   List<List<BookingsModel>> _heldGroups = [];
   List<BookingsModel> _rated = [];
   bool _lowRatingsOnly = false;
@@ -55,6 +64,7 @@ class _AdminOpsScreenState extends State<AdminOpsScreen> {
     final List<String> failed = [];
     List<BookingsModel> stuck = [];
     List<BookingsModel> missingMeet = [];
+    List<BookingsModel> unclosed = [];
     List<BookingsModel> held = [];
     List<BookingsModel> rated = [];
     try {
@@ -66,6 +76,11 @@ class _AdminOpsScreenState extends State<AdminOpsScreen> {
       missingMeet = await _admin.getBookingsMissingMeetLink();
     } catch (_) {
       failed.add('Meet links');
+    }
+    try {
+      unclosed = await _admin.getUnclosedPastBookings();
+    } catch (_) {
+      failed.add('unclosed sessions');
     }
     try {
       held = await _admin.getHeldTransferBookings();
@@ -86,6 +101,7 @@ class _AdminOpsScreenState extends State<AdminOpsScreen> {
         (b) => '${b.userId}|${b.orderId ?? ''}',
       );
       _missingMeet = missingMeet;
+      _unclosed = unclosed;
       // One Route transfer covers every session of a package.
       _heldGroups = AdminSupabaseController.groupBookings(
         held,
@@ -189,6 +205,96 @@ class _AdminOpsScreenState extends State<AdminOpsScreen> {
     }
   }
 
+  /// Closes one past session as [status] (`completed` or `noShow`) without
+  /// notifications: the session already happened, a push now is noise.
+  Future<void> _closeSession(BookingsModel booking, String status) async {
+    final key = 'close-${booking.id}';
+    if (_busy.contains(key)) return;
+    final label = status == BookingStatus.noShow.name ? 'No-show' : 'Completed';
+    final confirmed = await adminConfirm(
+      title: 'Mark as $label?',
+      message:
+          'Booking #${booking.id} on ${adminBookingWhen(booking)} will be '
+          'marked "$label". No notification is sent.'
+          '${status == BookingStatus.completed.name ? '\n\nOnce completed, the doctor payout can be released from the Payouts tab.' : ''}',
+      confirmLabel: 'Mark $label',
+      confirmColor: status == BookingStatus.noShow.name
+          ? AppColors.warningDark
+          : AppColors.wellnessGreen,
+    );
+    if (!confirmed) return;
+    _setBusy(key, true);
+    try {
+      await _admin.setBookingStatusQuietly(booking.id, status);
+      showSuccessSnackbar('Booking #${booking.id} marked $label.');
+      if (!mounted) return;
+      setState(() => _unclosed.removeWhere((b) => b.id == booking.id));
+      if (status == BookingStatus.completed.name) await _reloadPayouts();
+    } catch (e) {
+      showErrorSnackbar('Could not update booking #${booking.id}: $e');
+    } finally {
+      _setBusy(key, false);
+    }
+  }
+
+  /// Marks every listed past session completed.
+  Future<void> _completeAll() async {
+    if (_closingAll || _unclosed.isEmpty) return;
+    final count = _unclosed.length;
+    final confirmed = await adminConfirm(
+      title: 'Mark all $count as completed?',
+      message:
+          'Every paid session listed here (all in the past) is marked '
+          '"Completed" without notifications. Mark real no-shows first.',
+      confirmLabel: 'Mark All Completed',
+      confirmColor: AppColors.wellnessGreen,
+    );
+    if (!confirmed) return;
+    setState(() => _closingAll = true);
+    int done = 0;
+    final List<BookingsModel> pending = List<BookingsModel>.from(_unclosed);
+    for (final booking in pending) {
+      try {
+        await _admin.setBookingStatusQuietly(
+          booking.id,
+          BookingStatus.completed.name,
+        );
+        done++;
+        if (mounted) {
+          setState(() => _unclosed.removeWhere((b) => b.id == booking.id));
+        }
+      } catch (_) {
+        // Keep it in the list; reported below.
+      }
+    }
+    if (!mounted) return;
+    setState(() => _closingAll = false);
+    if (done == pending.length) {
+      showSuccessSnackbar('$done sessions marked completed.');
+    } else {
+      showErrorSnackbar(
+        '$done of ${pending.length} marked completed. The rest failed; '
+        'pull down to retry.',
+      );
+    }
+    await _reloadPayouts();
+  }
+
+  Future<void> _reloadPayouts() async {
+    try {
+      final held = await _admin.getHeldTransferBookings();
+      if (!mounted) return;
+      setState(() {
+        _heldGroups = AdminSupabaseController.groupBookings(
+          held,
+          (b) => '${b.doctorId}|${b.razorpayTransferId ?? ''}',
+        );
+      });
+    } catch (_) {
+      // The Payouts tab refreshes on the next pull-down.
+    }
+  }
+
   Future<void> _releaseFunds(List<BookingsModel> group) async {
     final first = group.first;
     final transferId = (first.razorpayTransferId ?? '').trim();
@@ -254,6 +360,7 @@ class _AdminOpsScreenState extends State<AdminOpsScreen> {
                   tabs: [
                     Tab(text: 'Payments (${_stuckGroups.length})'),
                     Tab(text: 'Meet links (${_missingMeet.length})'),
+                    Tab(text: 'Unclosed (${_unclosed.length})'),
                     Tab(text: 'Payouts (${_heldGroups.length})'),
                     Tab(text: 'Ratings (${_rated.length})'),
                   ],
@@ -283,6 +390,7 @@ class _AdminOpsScreenState extends State<AdminOpsScreen> {
                         children: [
                           _buildList(_buildPaymentRows()),
                           _buildList(_buildMeetRows()),
+                          _buildList(_buildUnclosedRows()),
                           _buildList(_buildPayoutRows()),
                           _buildList(_buildRatingRows()),
                         ],
@@ -369,6 +477,69 @@ class _AdminOpsScreenState extends State<AdminOpsScreen> {
           actionIcon: Icons.videocam_outlined,
           busy: _busy.contains('meet-${booking.id}'),
           onAction: () => _createMeetLink(booking),
+        ),
+      );
+    }
+    return rows;
+  }
+
+  List<Widget> _buildUnclosedRows() {
+    final List<Widget> rows = [
+      adminSectionTitle(
+        'Past sessions still open',
+        subtitle:
+            'Paid sessions from the last 60 days whose date has passed but '
+            'are still pending / confirmed. Doctor payouts can only be '
+            'released once a session is completed.',
+      ),
+    ];
+    if (_unclosed.isEmpty) {
+      rows.add(adminEmptyMessage('Every past session is closed.'));
+      return rows;
+    }
+    rows.add(
+      Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: ElevatedButton.icon(
+            onPressed: _closingAll ? null : _completeAll,
+            icon: _closingAll
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.done_all, size: 18),
+            label: Text('Mark all ${_unclosed.length} completed'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.wellnessGreen,
+              foregroundColor: AppColors.textOnDark,
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final booking in _unclosed) {
+      final day = DateTime.tryParse(
+        AdminSupabaseController.bookingDay(booking),
+      );
+      final now = DateTime.now();
+      final daysAgo = day == null
+          ? 0
+          : DateTime(now.year, now.month, now.day).difference(day).inDays;
+      rows.add(
+        AdminBookingActionTile(
+          booking: booking,
+          subtitle:
+              'Status: ${booking.bookingStatus} · $daysAgo day'
+              '${daysAgo == 1 ? '' : 's'} ago · ${booking.safeSessionType().name}',
+          actionLabel: 'Completed',
+          actionIcon: Icons.check_circle_outline,
+          secondaryLabel: 'No-show',
+          busy: _closingAll || _busy.contains('close-${booking.id}'),
+          onAction: () => _closeSession(booking, BookingStatus.completed.name),
+          onSecondary: () => _closeSession(booking, BookingStatus.noShow.name),
         ),
       );
     }

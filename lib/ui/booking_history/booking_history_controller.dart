@@ -1,6 +1,8 @@
 // lib/ui/booking/history/booking_history_controller.dart
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:physio_connect/utils/view_extension.dart';
@@ -131,7 +133,10 @@ class BookingHistoryController extends GetxController {
         _reconcileUnpaidBookings(response);
       } catch (e) {
         if (token != _fetchToken) return;
-        showErrorSnackbar('Could not load bookings: $e');
+        debugPrint('Could not load bookings: $e');
+        showErrorSnackbar(
+          'Could not load your bookings. Please check your connection and try again.',
+        );
       } finally {
         if (token == _fetchToken) isLoading.value = false;
       }
@@ -179,11 +184,27 @@ class BookingHistoryController extends GetxController {
   Future<void> updateDoctorNote(BookingsModel bookingModel) async {
     if (userModelSupabase?.id != null) {
       isLoading.value = true;
-      await supabaseController.updateDoctorNote(
-        bookingModel.id,
-        bookingModel,
-      );
-      isLoading.value = false;
+      try {
+        await supabaseController.updateDoctorNote(
+          bookingModel.id,
+          bookingModel,
+        );
+        _syncBookingInLists(bookingModel);
+      } finally {
+        isLoading.value = false;
+      }
+    }
+  }
+
+  void _syncBookingInLists(BookingsModel bookingModel) {
+    if (selectedAppointment.value?.id == bookingModel.id) {
+      selectedAppointment.value = bookingModel;
+      selectedAppointment.refresh();
+    }
+    final index = upComingBookings.indexWhere((b) => b.id == bookingModel.id);
+    if (index != -1) {
+      upComingBookings[index] = bookingModel;
+      upComingBookings.refresh();
     }
   }
 
@@ -200,25 +221,15 @@ class BookingHistoryController extends GetxController {
         bookingModel.id,
         bookingModel,
       );
-      // Admin can change any booking, including legacy rows with bad JSON
-      // snapshots: never let them stop the notifications after the save.
-      final doctor = isAdmin.value
-          ? bookingModel.safeDoctor()
-          : bookingModel.aDoctor();
-      final patient = isAdmin.value
-          ? bookingModel.safePatient()
-          : bookingModel.aPatient();
-      final sessionType = isAdmin.value
-          ? bookingModel.safeSessionType()
-          : bookingModel.aSessionType();
-      final timeSlot = isAdmin.value
-          ? bookingModel.safeTimeslot()
-          : bookingModel.aTimeslot();
-      if (isAdmin.value) {
-        // Placeholders are blank; keep the existing "?? fallback" wording.
-        if ((doctor.name ?? '').trim().isEmpty) doctor.name = null;
-        if ((patient.name ?? '').trim().isEmpty) patient.name = null;
-      }
+      _syncBookingInLists(bookingModel);
+      // Never let malformed JSON snapshots stop the notifications after the save.
+      final doctor = bookingModel.safeDoctor();
+      final patient = bookingModel.safePatient();
+      final sessionType = bookingModel.safeSessionType();
+      final timeSlot = bookingModel.safeTimeslot();
+      // Placeholders are blank; keep the existing "?? fallback" wording.
+      if ((doctor.name ?? '').trim().isEmpty) doctor.name = null;
+      if ((patient.name ?? '').trim().isEmpty) patient.name = null;
       final parsedDate = DateTime.tryParse(bookingModel.bookingDate);
       final appointmentDate = parsedDate == null
           ? bookingModel.bookingDate
@@ -320,7 +331,7 @@ class BookingHistoryController extends GetxController {
     return (title, patientMessage, doctorMessage);
   }
 
-  Future<void> submitRating(
+  Future<bool> submitRating(
     BookingsModel appointment,
     int rating,
     String comment,
@@ -334,12 +345,15 @@ class BookingHistoryController extends GetxController {
       );
       appointment.rating = rating;
       appointment.ratingComment = comment;
+      _syncBookingInLists(appointment);
       Get.snackbar('Thank you', 'Your rating was saved.');
+      return true;
     } catch (e) {
       Get.snackbar(
         'Rating unavailable',
         'Could not save rating yet. Please try again later.',
       );
+      return false;
     } finally {
       isLoading.value = false;
     }
@@ -441,12 +455,13 @@ class BookingHistoryController extends GetxController {
   void sendReminderNotification() async {
     // Admins never send callback / reminder notifications as a patient.
     if (isAdmin.value) return;
-    var appointment = selectedAppointment.value;
-    var userId = appointment?.userId ?? 0;
-    final doctor = appointment?.aDoctor();
-    final patient = appointment?.aPatient();
-    final timeSlot = appointment?.aTimeslot();
-    final parsedDate = DateTime.tryParse(appointment!.bookingDate);
+    final appointment = selectedAppointment.value;
+    if (appointment == null) return;
+    final userId = appointment.userId;
+    final doctor = appointment.safeDoctor();
+    final patient = appointment.safePatient();
+    final timeSlot = appointment.safeTimeslot();
+    final parsedDate = DateTime.tryParse(appointment.bookingDate);
     final appointmentDate = parsedDate == null
         ? appointment.bookingDate
         : DateFormat('MMM d, yyyy').format(parsedDate);
@@ -454,29 +469,39 @@ class BookingHistoryController extends GetxController {
     if (isDoctorTypeUser(userModelSupabase) == false) {
       // Push goes to the doctor's user id. bookings.doctorId already holds
       // doctor.userId; the snapshot's userId is preferred when present.
-      final snapshotDoctorUserId = doctor?.userId ?? 0;
+      final snapshotDoctorUserId = doctor.userId ?? 0;
       final doctorUserId = snapshotDoctorUserId > 0
           ? snapshotDoctorUserId
           : appointment.doctorId;
+      final patientLabel = (patient.name ?? '').trim().isNotEmpty
+          ? patient.name!.trim()
+          : 'A patient';
+      final slotLabel = timeSlot.time.trim().isNotEmpty
+          ? timeSlot.time.trim()
+          : 'the scheduled time';
       await supabaseController.sentNotification(
         doctorUserId,
         'Patient callback request',
-        '${patient?.name ?? 'A patient'} has requested a callback about their '
-            'appointment scheduled for $appointmentDate at '
-            '${timeSlot?.time ?? 'the scheduled time'}.',
+        '$patientLabel has requested a callback about their '
+            'appointment scheduled for $appointmentDate at $slotLabel.',
       );
     } else {
       final isOnline = appointment.isOnlineSession == true;
+      final doctorLabel = (doctor.name ?? '').trim().isNotEmpty
+          ? doctor.name!.trim()
+          : 'your doctor';
+      final slotLabel = timeSlot.time.trim().isNotEmpty
+          ? timeSlot.time.trim()
+          : 'the scheduled time';
       await supabaseController.sentNotification(
         userId,
         isOnline ? 'Join your online session' : 'Appointment reminder',
         isOnline
-            ? 'Your online session with ${doctor?.name ?? 'your doctor'} is on '
-                  '$appointmentDate at ${timeSlot?.time ?? 'the scheduled time'}. '
+            ? 'Your online session with $doctorLabel is on '
+                  '$appointmentDate at $slotLabel. '
                   'Open PhysioConnect and tap Join Google Meet.'
-            : 'Your appointment with ${doctor?.name ?? 'your doctor'} is scheduled '
-                  'for $appointmentDate at '
-                  '${timeSlot?.time ?? 'the scheduled time'}. This is a reminder from '
+            : 'Your appointment with $doctorLabel is scheduled '
+                  'for $appointmentDate at $slotLabel. This is a reminder from '
                   'your doctor.',
       );
     }
@@ -502,9 +527,11 @@ class BookingHistoryController extends GetxController {
       bookingId: bookingId,
       doctorId: doctorId,
     );
-    selectedAppointment.value = await supabaseController.getBookingById(
-      bookingId,
-    );
+    final refreshed = await supabaseController.getBookingById(bookingId);
+    selectedAppointment.value = refreshed;
+    if (refreshed != null) {
+      _syncBookingInLists(refreshed);
+    }
 
     // 3. Hide Loading State
     isLoading.value = false;
@@ -521,8 +548,6 @@ class BookingHistoryController extends GetxController {
       );
 
       print('Refund ID saved: ${result.refundId}');
-
-      // TODO: Update your local list of bookings to reflect "refunded" status
     } else {
       // Show the beautifully parsed error message directly to the doctor
       Get.snackbar(

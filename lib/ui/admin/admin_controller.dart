@@ -43,6 +43,9 @@ class AdminController extends GetxController {
   final heldReadyToReleaseCount = 0.obs;
   final missingMeetLinkCount = 0.obs;
 
+  /// Paid sessions whose day has passed but are still open (blocks payouts).
+  final unclosedPastCount = 0.obs;
+
   bool _doctorsLoaded = false;
   int _loadToken = 0;
 
@@ -99,7 +102,10 @@ class AdminController extends GetxController {
     int stuck = 0;
     int held = 0;
     int missingMeet = 0;
+    int unclosed = 0;
     for (final booking in list) {
+      if (AdminSupabaseController.isUnclosedPastBooking(booking)) unclosed++;
+
       final payment = AdminSupabaseController.normalizeStatus(
         booking.paymentStatus,
       );
@@ -134,6 +140,7 @@ class AdminController extends GetxController {
     stuckPaymentCount.value = stuck;
     heldReadyToReleaseCount.value = held;
     missingMeetLinkCount.value = missingMeet;
+    unclosedPastCount.value = unclosed;
   }
 
   // ---------------------------------------------------------------------------
@@ -202,6 +209,33 @@ class AdminController extends GetxController {
   Future<void> exportDoctorSummaryCsv() async {
     final csv = adminSupabase.buildDoctorSummaryCsv(doctorSummaries);
     await _shareCsv(csv, 'PhysioConnect doctor commission $_rangeLabel');
+  }
+
+  /// Shares a plain-text payout statement for one doctor and the current
+  /// range (WhatsApp / email), so the doctor can reconcile their payouts.
+  Future<void> shareDoctorStatement(AdminCommissionSummary summary) async {
+    final text = adminSupabase.buildDoctorStatementText(
+      summary: summary,
+      bookings: bookings,
+      from: fromDate.value,
+      to: toDate.value,
+    );
+    final subject =
+        'PhysioConnect statement ${summary.doctorName} $_rangeLabel';
+    try {
+      final result = await SharePlus.instance.share(
+        ShareParams(text: text, subject: subject, title: subject),
+      );
+      if (result.status != ShareResultStatus.unavailable) return;
+    } catch (_) {
+      // Fall through to the clipboard.
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      showSuccessSnackbar('Statement copied to clipboard.');
+    } catch (e) {
+      showErrorSnackbar('Could not share the statement: $e');
+    }
   }
 
   /// Shares the CSV text with the system share sheet. Where sharing is not

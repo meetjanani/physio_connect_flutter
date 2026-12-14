@@ -16,13 +16,42 @@ extension ViewExtensions on void {
   }
 
   showErrorSnackbar(String? message) {
-    Get.snackbar("There was a problem", message!,
-        colorText: Colors.white, backgroundColor: Colors.red);
+    final text = (message == null || message.trim().isEmpty)
+        ? 'Something went wrong. Please try again.'
+        : message;
+    // Message only: a fixed title like "Something went wrong" made simple
+    // input prompts ("Please enter the 6-digit code") read like failures.
+    Get.snackbar(
+      '',
+      text,
+      titleText: const SizedBox.shrink(),
+      messageText: Text(
+        text,
+        style: GoogleFonts.inter(
+          color: Colors.white,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          height: 1.35,
+        ),
+      ),
+      colorText: Colors.white,
+      backgroundColor: AppColors.errorDark,
+      icon: const Icon(Icons.error_outline, color: Colors.white),
+      margin: const EdgeInsets.all(12),
+      borderRadius: 12,
+    );
   }
 
   showSuccessSnackbar(String? message) {
-    Get.snackbar("Success", message!,
-        colorText: Colors.black, backgroundColor: Colors.greenAccent);
+    Get.snackbar(
+      "Success",
+      message ?? '',
+      colorText: Colors.white,
+      backgroundColor: AppColors.wellnessGreenDark,
+      icon: const Icon(Icons.check_circle_outline, color: Colors.white),
+      margin: const EdgeInsets.all(12),
+      borderRadius: 12,
+    );
   }
 
   showSnackbar(String? title,String? message) {

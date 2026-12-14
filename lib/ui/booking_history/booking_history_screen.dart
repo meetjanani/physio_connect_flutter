@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 import 'package:physio_connect/ui/booking_history/session_booking_card.dart';
 import 'package:physio_connect/utils/theme/app_colors.dart';
 
@@ -190,10 +191,78 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     );
   }
 
+  /// Patients and doctors see a one-line date-range summary by default; the
+  /// full filter opens on tap. Admins keep it open (they use it constantly).
+  bool? _filterExpandedOverride;
+
+  bool get _filterExpanded =>
+      _filterExpandedOverride ?? controller.isAdmin.value;
+
+  Widget _buildFilterHeader() {
+    final range =
+        '${DateFormat('d MMM').format(controller.fromDate.value)} – '
+        '${DateFormat('d MMM yyyy').format(controller.toDate.value)}';
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => setState(() => _filterExpandedOverride = !_filterExpanded),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.date_range_rounded,
+              size: 20,
+              color: AppColors.medicalBlueDark,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Filter by Date',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  Text(
+                    range,
+                    style: GoogleFonts.inter(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              _filterExpanded ? 'Done' : 'Change',
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.medicalBlueDark,
+              ),
+            ),
+            AnimatedRotation(
+              turns: _filterExpanded ? 0.5 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: const Icon(
+                Icons.expand_more_rounded,
+                color: AppColors.medicalBlueDark,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildDateFilter(BuildContext context) {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
@@ -206,19 +275,15 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
           ),
         ],
       ),
-      child: Column(
+      child: Obx(
+        () => AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          alignment: Alignment.topCenter,
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Filter by Date',
-            style: GoogleFonts.inter(
-              textStyle: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
+          _buildFilterHeader(),
+          if (_filterExpanded) ...[
           SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -236,7 +301,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                   onTap: () => _selectDate(context, false),
                 ),
               );
-              if (constraints.maxWidth < 340) {
+              if (constraints.maxWidth < 270) {
                 return Column(
                   children: [fromDate, const SizedBox(height: 8), toDate],
                 );
@@ -286,7 +351,11 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                 ? _buildAdminFilters()
                 : const SizedBox.shrink(),
           ),
+          const SizedBox(height: 4),
+          ],
         ],
+      ),
+        ),
       ),
     );
   }

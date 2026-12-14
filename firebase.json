@@ -88,6 +88,16 @@
         "source": "/physio_connect_patient_experience_deck",
         "destination": "/pages/physio_connect_patient_experience_deck.html",
         "type": 301
+      },
+      {
+        "source": "/terms.html",
+        "destination": "/pages/terms.html",
+        "type": 301
+      },
+      {
+        "source": "/terms",
+        "destination": "/pages/terms.html",
+        "type": 301
       }
     ],
     "rewrites": [

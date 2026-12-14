@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../utils/theme/app_colors.dart';
 
+/// Shared button metrics so every primary CTA in the app looks the same.
+const double kButtonRadius = 12;
+const double kButtonHeight = 52;
+
 class CustomButton extends StatelessWidget {
   final String text;
   final VoidCallback? onPressed;
@@ -63,7 +67,7 @@ class CustomButton extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: isDisabled ? null : gradient,
         color: isDisabled ? Colors.grey.shade300 : null,
-        borderRadius: borderRadius ?? BorderRadius.circular(8),
+        borderRadius: borderRadius ?? BorderRadius.circular(kButtonRadius),
       ),
       child: ElevatedButton(
         onPressed: isLoading ? null : onPressed,
@@ -71,8 +75,9 @@ class CustomButton extends StatelessWidget {
           backgroundColor: Colors.transparent,
           shadowColor: Colors.transparent,
           padding: _getPadding(),
+          minimumSize: Size(0, _getMinHeight()),
           shape: RoundedRectangleBorder(
-            borderRadius: borderRadius ?? BorderRadius.circular(8),
+            borderRadius: borderRadius ?? BorderRadius.circular(kButtonRadius),
           ),
         ),
         child: _buildButtonContent(context, isDisabled),
@@ -86,11 +91,13 @@ class CustomButton extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: backgroundColor ?? AppColors.medicalBlue,
         foregroundColor: foregroundColor ?? Colors.white,
+        disabledBackgroundColor: AppColors.border,
         padding: _getPadding(),
+        minimumSize: Size(0, _getMinHeight()),
         shape: RoundedRectangleBorder(
-          borderRadius: borderRadius ?? BorderRadius.circular(8),
+          borderRadius: borderRadius ?? BorderRadius.circular(kButtonRadius),
         ),
-        elevation: isDisabled ? 0 : 2,
+        elevation: 0,
       ),
       child: _buildButtonContent(context, isDisabled),
     );
@@ -105,11 +112,12 @@ class CustomButton extends StatelessWidget {
           color: isDisabled 
               ? Colors.grey.shade300 
               : (backgroundColor ?? AppColors.medicalBlue),
-          width: 2,
+          width: 1.5,
         ),
         padding: _getPadding(),
+        minimumSize: Size(0, _getMinHeight()),
         shape: RoundedRectangleBorder(
-          borderRadius: borderRadius ?? BorderRadius.circular(8),
+          borderRadius: borderRadius ?? BorderRadius.circular(kButtonRadius),
         ),
       ),
       child: _buildButtonContent(context, isDisabled),
@@ -123,7 +131,7 @@ class CustomButton extends StatelessWidget {
         foregroundColor: foregroundColor ?? AppColors.medicalBlue,
         padding: _getPadding(),
         shape: RoundedRectangleBorder(
-          borderRadius: borderRadius ?? BorderRadius.circular(8),
+          borderRadius: borderRadius ?? BorderRadius.circular(kButtonRadius),
         ),
       ),
       child: _buildButtonContent(context, isDisabled),
@@ -132,11 +140,20 @@ class CustomButton extends StatelessWidget {
 
   Widget _buildButtonContent(BuildContext context, bool isDisabled) {
     if (isLoading) {
+      // While loading, a solid filled button renders its (light) disabled
+      // background, so the spinner needs a coloured stroke to stay visible.
+      // Gradient buttons keep their gradient while loading, so white works.
+      final spinnerColor = (type == ButtonType.filled && gradient != null)
+          ? Colors.white
+          : (type == ButtonType.filled
+              ? (backgroundColor ?? AppColors.medicalBlue)
+              : (foregroundColor ?? backgroundColor ?? AppColors.medicalBlue));
       return SizedBox(
         height: _getContentHeight(),
-        child: const CircularProgressIndicator(
+        width: _getContentHeight(),
+        child: CircularProgressIndicator(
           strokeWidth: 2,
-          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+          valueColor: AlwaysStoppedAnimation<Color>(spinnerColor),
         ),
       );
     }
@@ -172,6 +189,17 @@ class CustomButton extends StatelessWidget {
         return const EdgeInsets.symmetric(horizontal: 24, vertical: 12);
       case ButtonSize.large:
         return const EdgeInsets.symmetric(horizontal: 32, vertical: 16);
+    }
+  }
+
+  double _getMinHeight() {
+    switch (size) {
+      case ButtonSize.small:
+        return 40;
+      case ButtonSize.medium:
+        return kButtonHeight;
+      case ButtonSize.large:
+        return 56;
     }
   }
 

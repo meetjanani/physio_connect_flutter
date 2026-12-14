@@ -9,7 +9,10 @@ import '../../utils/theme/app_spacing.dart';
 
 /// Patient Help / Support tab — cancel policy, contact, and share referral.
 class HelpSupportScreen extends StatelessWidget {
-  const HelpSupportScreen({super.key});
+  const HelpSupportScreen({super.key, this.showBack = false});
+
+  /// True when pushed as its own page (doctor Profile) instead of a tab.
+  final bool showBack;
 
   Future<void> _openWhatsApp() async {
     final uri = Uri.parse('https://wa.me/$SUPPORT_WHATSAPP');
@@ -36,7 +39,7 @@ class HelpSupportScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: commonAppBar('Help & Support'),
+      appBar: commonAppBar('Help & Support', isBackButtonVisible: showBack),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [
@@ -144,7 +147,13 @@ class HelpSupportScreen extends StatelessWidget {
                   body,
                   style: TextStyle(color: AppColors.textSecondary, height: 1.4),
                 ),
-                if (actions != null) ...actions,
+                // ListTiles paint ink on the nearest Material; without this
+                // the card's background hides their tap splash.
+                if (actions != null)
+                  Material(
+                    type: MaterialType.transparency,
+                    child: Column(children: actions),
+                  ),
               ],
             ),
           ),

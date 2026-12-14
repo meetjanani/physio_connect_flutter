@@ -4,12 +4,14 @@ import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_state_manager/src/rx_flutter/rx_obx_widget.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/ui/logIn/login_controller.dart';
+import 'package:physio_connect/utils/constants.dart';
 import 'package:physio_connect/utils/field_validations.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../custom_widget/custom_button.dart';
 import '../../custom_widget/custom_text_field.dart';
 import '../../custom_widget/physio_connect_logo.dart';
-import '../../utils/enum.dart';
 import '../../utils/theme/app_colors.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -26,6 +28,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
 
   bool _rememberMe = false;
+
+  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
 
   @override
   void dispose() {
@@ -54,6 +58,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   // _buildSocialLogin(),
                   // const SizedBox(height: 32),
                   _buildSignUpLink(),
+                  const SizedBox(height: 24),
+                  _buildPlatformInfo(),
                 ],
               )
           ),
@@ -132,9 +138,6 @@ class _LoginScreenState extends State<LoginScreen> {
             text: 'Sign In',
             onPressed: _handleLogin,
             isLoading: controller.isLoading.value,
-            gradient: const LinearGradient(
-              colors: AppColors.primaryGradientColors,
-            ),
           ),
         ],
       ),
@@ -214,6 +217,68 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPlatformInfo() {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            'Available on Android and the web (iOS & desktop).',
+            style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              _buildPlatformLink(Icons.android, 'Android app', PLAY_STORE_URL),
+              _buildPlatformLink(Icons.language, 'Website', WEBSITE_URL),
+            ],
+          ),
+          const SizedBox(height: 4),
+          FutureBuilder<PackageInfo>(
+            future: _packageInfo,
+            builder: (context, snapshot) {
+              final info = snapshot.data;
+              if (info == null) return const SizedBox.shrink();
+              final build =
+                  info.buildNumber.isNotEmpty ? ' (${info.buildNumber})' : '';
+              return Text(
+                'v${info.version}$build',
+                style: textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPlatformLink(IconData icon, String label, String url) {
+    return TextButton.icon(
+      onPressed: () => launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      ),
+      icon: Icon(icon, size: 18, color: AppColors.medicalBlue),
+      label: Text(
+        label,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppColors.medicalBlue,
+              fontWeight: FontWeight.w600,
+              decoration: TextDecoration.underline,
+              decorationColor: AppColors.medicalBlue,
+            ),
+      ),
     );
   }
 

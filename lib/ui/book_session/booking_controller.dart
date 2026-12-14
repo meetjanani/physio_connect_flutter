@@ -560,6 +560,21 @@ class BookingController extends GetxController {
     }
   }
 
+  void resetBookingFlowState() {
+    selectedSessionType.value = null;
+    selectedTimeSlot.value = null;
+    timeSlots.clear();
+    clearPerDateTimeSlots();
+    bulkAppointmentCount.value = 1;
+    isBulkAppointment.value = false;
+    recurrence.value = 'every_day';
+    appointmentDates.clear();
+    bulkAppointmentId = null;
+    resetPendingPaymentAttempt();
+    createRazorPayOrderModel.value = null;
+    bookingsModel.value = null;
+  }
+
   void clearCoverageSelection() {
     selectedCity.value = null;
     selectedArea.value = null;
@@ -567,6 +582,7 @@ class BookingController extends GetxController {
     serviceAreas.clear();
     areaDoctorByAreaId.clear();
     areaDoctors.clear();
+    resetBookingFlowState();
   }
 
   /// Schedules local alarms only if reminder permission is already granted.
@@ -602,6 +618,7 @@ class BookingController extends GetxController {
     required AreaModel area,
     required CityStateModel city,
   }) async {
+    resetBookingFlowState();
     selectedCity.value = city;
     selectedArea.value = area;
     selectedDoctor.value = doctor;

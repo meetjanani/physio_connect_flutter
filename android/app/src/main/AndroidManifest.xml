@@ -1,5 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Location: foreground, one-time only. Requested when the patient taps
+         "Use current location" on the home-visit address (date_time_screen.dart),
+         never at launch and never in the background. Precise location is declared
+         in Play Console (App content > Location permissions) because the physio
+         navigates to these coordinates. Both FINE and COARSE are required so
+         Android 12+ users can choose "Approximate". -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
 

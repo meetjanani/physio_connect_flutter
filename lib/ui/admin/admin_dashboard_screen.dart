@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../custom_widget/physio_progress_bar.dart';
+import '../../route/route_module.dart';
 import '../../supabase/admin_supabase_controller.dart';
 import '../../utils/common_appbar.dart';
 import '../../utils/theme/app_colors.dart';
@@ -257,6 +258,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             label: 'Unconfirmed payments',
             detail: 'Order created, payment not verified yet',
             icon: Icons.sync_problem,
+            opsTab: 'payments',
+          ),
+          const Divider(height: 20),
+          _buildAlertRow(
+            count: controller.unclosedPastCount.value,
+            label: 'Past sessions not closed',
+            detail: 'Paid, date passed, still pending / confirmed',
+            icon: Icons.event_note_outlined,
+            opsTab: 'unclosed',
           ),
           const Divider(height: 20),
           _buildAlertRow(
@@ -264,6 +274,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             label: 'Payouts ready to release',
             detail: 'Completed sessions with funds still on hold',
             icon: Icons.lock_open,
+            opsTab: 'payouts',
           ),
           const Divider(height: 20),
           _buildAlertRow(
@@ -271,6 +282,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             label: 'Online sessions without a Meet link',
             detail: 'Paid, upcoming, no Google Meet URL',
             icon: Icons.videocam_off_outlined,
+            opsTab: 'meet',
           ),
         ],
       ),
@@ -282,41 +294,46 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     required String label,
     required String detail,
     required IconData icon,
+    required String opsTab,
   }) {
     final color = count > 0 ? AppColors.warningDark : AppColors.wellnessGreen;
-    return Row(
-      children: [
-        Icon(icon, color: color, size: 22),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: GoogleFonts.inter(
-                  textStyle: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
+    return InkWell(
+      onTap: () => Get.toNamed(AppPage.adminOpsFor(tab: opsTab)),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: GoogleFonts.inter(
+                    textStyle: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                detail,
-                style: GoogleFonts.inter(
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textMuted,
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  style: GoogleFonts.inter(
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        adminBadge(count.toString(), color),
-      ],
+          adminBadge(count.toString(), color),
+          const Icon(Icons.chevron_right, color: AppColors.textMuted, size: 20),
+        ],
+      ),
     );
   }
 

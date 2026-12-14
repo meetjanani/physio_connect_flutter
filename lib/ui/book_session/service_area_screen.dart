@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:physio_connect/utils/app_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -8,7 +7,7 @@ import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/utils/common_appbar.dart';
 import 'package:physio_connect/utils/theme/app_colors.dart';
 
-import '../../custom_widget/physio_progress_bar.dart';
+import '../../custom_widget/skeleton.dart';
 import 'booking_controller.dart';
 
 class ServiceAreaScreen extends StatefulWidget {
@@ -50,24 +49,13 @@ class _ServiceAreaScreenState extends State<ServiceAreaScreen> {
             (doctor?.degree?.toLowerCase().contains(query) ?? false);
       }).toList();
 
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (controller.serviceAreas.length == 1 &&
-            controller.selectedArea.value == null) {
-          controller.selectedArea.value = controller.serviceAreas.first;
-          Get.toNamed(AppPage.selectDoctor);
-        }
-      });
-
       return Scaffold(
         appBar: commonAppBar('Select Area', isBackButtonVisible: true),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: controller.isLoading.value
-                ? Center(child: PhysioProgressBar(
-              card: false,
-              message: 'Loading Areas for ${city.cityStateName}..',
-            ))
+                ? const SkeletonCardList()
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -188,8 +176,6 @@ class _ServiceAreaScreenState extends State<ServiceAreaScreen> {
                                                 assigned;
                                             await controller
                                                 .getSessionTypesMaster();
-                                            Get.back();
-                                            Get.back();
                                             Get.toNamed(
                                               AppPage.selectSessionType,
                                             );
@@ -301,7 +287,7 @@ class _ServiceAreaScreenState extends State<ServiceAreaScreen> {
                                                     doctor!.id ?? 0,
                                                   ),
                                                   arguments: {
-                                                    'doctorId': doctor!.id,
+                                                    'doctorId': doctor.id,
                                                     'preview': doctor,
                                                     'areaId': area.id,
                                                     'cityId': city.id,
@@ -440,10 +426,7 @@ class _DoctorAvatar extends StatelessWidget {
                   child: SizedBox(
                     width: 18,
                     height: 18,
-                    child: PhysioProgressBar(
-                      card: false,
-                      message: 'Loading Areas for',
-                    ),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                 ),
                 errorWidget: (_) => _initials(initials),
