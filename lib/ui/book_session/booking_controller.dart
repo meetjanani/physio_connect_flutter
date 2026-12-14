@@ -505,28 +505,32 @@ class BookingController extends GetxController {
     selectedArea.value = null;
     isLoading.value = true;
     try {
-      final areas = await supabaseController.getServiceAreas(
+      final allAreas = await supabaseController.getServiceAreas(
         selectedCity.value!.id,
       );
-      serviceAreas.assignAll(areas);
 
-      final doctorIds = areas
+      // Patients only see areas whose doctor is active. An area with no
+      // doctor, or whose doctor an admin switched off, can't be booked (the
+      // session type step needs a doctor), so it stays hidden until an admin
+      // links an active doctor to it.
+      final doctorIds = allAreas
           .map((a) => a.doctorId ?? 0)
           .where((id) => id > 0)
           .toList();
-      if (doctorIds.isNotEmpty) {
-        final doctors = await supabaseController.getDoctorsByIds(doctorIds);
-        final byId = {for (final d in doctors) (d.id ?? 0): d};
-        final mapped = <int, DoctorModel>{};
-        for (final area in areas) {
-          final doctorId = area.doctorId ?? 0;
-          final doctor = byId[doctorId];
-          if (doctor != null) {
-            mapped[area.id] = doctor;
-          }
+      final doctors = doctorIds.isEmpty
+          ? <DoctorModel>[]
+          : await supabaseController.getDoctorsByIds(doctorIds);
+      final byId = {for (final d in doctors) (d.id ?? 0): d};
+      final mapped = <int, DoctorModel>{};
+      for (final area in allAreas) {
+        final doctor = byId[area.doctorId ?? 0];
+        if (doctor != null) {
+          mapped[area.id] = doctor;
         }
-        areaDoctorByAreaId.assignAll(mapped);
       }
+      final areas = allAreas.where((a) => mapped.containsKey(a.id)).toList();
+      serviceAreas.assignAll(areas);
+      areaDoctorByAreaId.assignAll(mapped);
 
       if (areas.length == 1) {
         selectedArea.value = areas.first;
