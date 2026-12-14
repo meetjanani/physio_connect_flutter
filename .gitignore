@@ -50,3 +50,6 @@ app.*.map.json
 .firebase/
 # Supabase CLI local state
 supabase/.temp/
+
+# Database backups (personal data, never commit)
+backups/

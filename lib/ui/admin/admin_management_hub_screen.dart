@@ -81,6 +81,14 @@ class AdminManagementHubScreen extends StatelessWidget {
                       route: AppPage.adminDoctors,
                     ),
                     _buildEntry(
+                      icon: Icons.how_to_reg_outlined,
+                      color: AppColors.wellnessGreenDark,
+                      title: 'Onboard Doctor from Signup',
+                      subtitle:
+                          'Google Form CSV: profile, city, areas, photo, login',
+                      route: AppPage.adminDoctorOnboarding,
+                    ),
+                    _buildEntry(
                       icon: Icons.people_outline,
                       color: AppColors.medicalBlueDark,
                       title: 'Users & Roles',
