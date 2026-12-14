@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/custom_widget/booking_reminder_opt_in_card.dart';
 import 'package:physio_connect/custom_widget/physio_progress_bar.dart';
+import 'package:physio_connect/ui/help/help_support_screen.dart';
 import 'package:physio_connect/ui/profile/profile_about_us_controller.dart';
 import 'package:physio_connect/utils/common_appbar.dart';
 import 'package:physio_connect/utils/theme/app_colors.dart';
@@ -727,6 +728,35 @@ class _ProfileAboutUsScreenState extends State<ProfileAboutUsScreen> {
                             ),
                             onPressed: () =>
                                 Get.toNamed(AppPage.manageTimeSlot),
+                          ),
+                        ),
+                      // Doctors have no About Us tab; keep support one tap away.
+                      if (isDoctorTypeUser(controller.userModelSupabase.value))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.medicalBlueDark,
+                              side: const BorderSide(
+                                color: AppColors.medicalBlue,
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              minimumSize: const Size(double.infinity, 52),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: const Icon(Icons.support_agent, size: 22),
+                            label: const Text(
+                              'Help & Support',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onPressed: () => Get.to(
+                              () => const HelpSupportScreen(showBack: true),
+                            ),
                           ),
                         ),
 

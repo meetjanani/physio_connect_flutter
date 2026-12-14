@@ -28,6 +28,27 @@ class AdminManagementHubScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     adminSectionTitle(
+                      'Growth',
+                      subtitle: 'Understand demand and win patients back',
+                    ),
+                    _buildEntry(
+                      icon: Icons.insights_outlined,
+                      color: AppColors.medicalBlue,
+                      title: 'Business Insights',
+                      subtitle:
+                          'Trends, top cities & areas, peak slots, doctor scorecard',
+                      route: AppPage.adminInsights,
+                    ),
+                    _buildEntry(
+                      icon: Icons.campaign_outlined,
+                      color: AppColors.wellnessGreenDark,
+                      title: 'Patient Re-engagement',
+                      subtitle:
+                          'Lapsed, one-time and abandoned-checkout patients',
+                      route: AppPage.adminPatients,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    adminSectionTitle(
                       'Operations',
                       subtitle: 'Payments, Meet links, payouts and reviews',
                     ),
@@ -36,7 +57,7 @@ class AdminManagementHubScreen extends StatelessWidget {
                       color: AppColors.warningDark,
                       title: 'Ops Queue',
                       subtitle:
-                          'Verify payments, create Meet links, release payouts',
+                          'Verify payments, Meet links, close past sessions, payouts',
                       route: AppPage.adminOps,
                     ),
                     _buildEntry(

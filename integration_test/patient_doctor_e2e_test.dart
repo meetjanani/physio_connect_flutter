@@ -42,6 +42,29 @@ Future<void> _dismissSnackbars(WidgetTester tester) async {
   }
 }
 
+/// The dashboard FAB collapses to an icon once the page is scrolled, so its
+/// label may not be in the tree; its tooltip always is.
+Finder _bookAppointmentFab() => find.byTooltip('Book Appointment');
+
+bool _onDashboard() =>
+    find.text('Book Appointment').evaluate().isNotEmpty ||
+    _bookAppointmentFab().evaluate().isNotEmpty ||
+    find.byType(BottomNavigationBar).evaluate().isNotEmpty;
+
+Future<void> _tapBookAppointment(WidgetTester tester) async {
+  await tester.tap(_bookAppointmentFab().first);
+}
+
+/// The bookings date filter is folded by default; open it to reach the
+/// quick-filter chips.
+Future<void> _openDateFilter(WidgetTester tester) async {
+  if (find.text('Last 7 days').evaluate().isNotEmpty) return;
+  final change = find.text('Change');
+  if (change.evaluate().isEmpty) return;
+  await tester.tap(change.first);
+  await _pumpFor(tester, const Duration(milliseconds: 500));
+}
+
 Future<void> _tapBackButton(WidgetTester tester) async {
   await _dismissSnackbars(tester);
   // Let any page transition finish; mid-slide the button is off-screen.
@@ -115,7 +138,7 @@ Future<int> _bookAndPayWithTestDoctor(WidgetTester tester) async {
   debugPrint('E2E-BOOK: ${city.cityStateName} › ${area.areaName}');
 
   await _dismissSnackbars(tester);
-  await tester.tap(find.text('Book Appointment'));
+  await _tapBookAppointment(tester);
   await _pumpUntil(
     tester,
     () => find.text('Choose your preferred city').evaluate().isNotEmpty,
@@ -222,6 +245,7 @@ Future<void> _doctorCompletesBooking(WidgetTester tester, int bookingId) async {
   Finder card() => find.byWidgetPredicate(
     (w) => w is SessionBookingCard && w.appointment.id == bookingId,
   );
+  await _openDateFilter(tester);
   for (final chip in ['Last 7 days', 'Last 30 days', 'This month', 'All']) {
     if (find.text(chip).evaluate().isEmpty) continue;
     await _scrollTo(tester, find.text(chip));
@@ -361,7 +385,7 @@ Future<void> _loginWithMobileAndOtp(
 
   await _pumpUntil(
     tester,
-    () => find.text('Book Appointment').evaluate().isNotEmpty,
+    _onDashboard,
     timeout: const Duration(seconds: 35),
     reason: 'Dashboard did not load after OTP confirm for $mobile',
   );
@@ -395,13 +419,12 @@ Future<void> _runFlow(WidgetTester tester) async {
   await _pumpUntil(
     tester,
     () =>
-        find.text('Sign In').evaluate().isNotEmpty ||
-        find.text('Book Appointment').evaluate().isNotEmpty,
+        find.text('Sign In').evaluate().isNotEmpty || _onDashboard(),
     timeout: const Duration(seconds: 25),
     reason: 'App did not leave splash screen',
   );
 
-  if (find.text('Book Appointment').evaluate().isNotEmpty) {
+  if (_onDashboard()) {
     debugPrint('E2E: Existing session found on device, logging out first...');
     await _logoutFromDashboard(tester);
   }
@@ -420,7 +443,7 @@ Future<void> _runFlow(WidgetTester tester) async {
   expect(find.text('Bookings'), findsOneWidget);
   expect(find.text('Profile'), findsOneWidget);
   expect(find.text('About Us'), findsOneWidget);
-  expect(find.text('Book Appointment'), findsOneWidget);
+  expect(_bookAppointmentFab(), findsOneWidget);
 
   // Wait briefly for Our physiotherapists directory preview to load.
   await _pumpFor(tester, const Duration(seconds: 3));
@@ -488,8 +511,7 @@ Future<void> _runFlow(WidgetTester tester) async {
   // -------------------------------------------------------------------------
   debugPrint('E2E-HV-01: Starting Book Appointment flow...');
   await _dismissSnackbars(tester);
-  await tester.ensureVisible(find.text('Book Appointment'));
-  await tester.tap(find.text('Book Appointment'));
+  await _tapBookAppointment(tester);
   await _pumpUntil(
     tester,
     () => find.text('Choose your preferred city').evaluate().isNotEmpty,
@@ -568,7 +590,7 @@ Future<void> _runFlow(WidgetTester tester) async {
     await _pumpFor(tester, const Duration(milliseconds: 400));
 
     // Re-enter booking and confirm bulkAppointmentCount reset to 1.
-    await tester.tap(find.text('Book Appointment'));
+    await _tapBookAppointment(tester);
     await _pumpUntil(
       tester,
       () => find.text('Choose your preferred city').evaluate().isNotEmpty,
@@ -692,6 +714,7 @@ Future<void> _runFlow(WidgetTester tester) async {
   );
   await _pumpFor(tester, const Duration(seconds: 3));
 
+  await _openDateFilter(tester);
   for (final chip in ['Last 7 days', 'Last 30 days', 'This month']) {
     await tester.tap(find.text(chip));
     await _pumpFor(tester, const Duration(seconds: 2));

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -725,5 +727,146 @@ class AdminSupabaseController {
 
   Future<void> deleteCatalogRow(String table, int id) {
     return supabaseClient.from(table).delete().eq('id', id);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 3: Unclosed sessions, insights, statements
+  // ---------------------------------------------------------------------------
+
+  /// Paid sessions from the last [days] days whose day has passed but are
+  /// still `pending` / `confirmed` / `booked`. Payouts can only be released
+  /// for `completed` bookings, so these block the doctor's money.
+  Future<List<BookingsModel>> getUnclosedPastBookings({int days = 60}) async {
+    final today = dbDate(DateTime.now());
+    final fromDate = dbDate(DateTime.now().subtract(Duration(days: days)));
+    final response = await supabaseClient
+        .from(DatabaseSchema.bookingsTable)
+        .select('*')
+        .eq(DatabaseSchema.bookingsPaymentStatus, 'paid')
+        .gte(DatabaseSchema.bookingsDate, fromDate)
+        .lt(DatabaseSchema.bookingsDate, today)
+        .order(DatabaseSchema.bookingsDate, ascending: true)
+        .limit(1000);
+    final List<BookingsModel> result = [];
+    for (final booking in BookingsModel.fromJsonList(response)) {
+      if (isUnclosedPastBooking(booking)) result.add(booking);
+    }
+    return result;
+  }
+
+  /// Open status (pending / confirmed / booked), paid, not refunded, and the
+  /// session day is before today.
+  static bool isUnclosedPastBooking(BookingsModel booking) {
+    final status = normalizeStatus(booking.bookingStatus);
+    final open =
+        status == 'pending' || status == 'confirmed' || status == 'booked';
+    if (!open || !isPaid(booking) || isRefunded(booking)) return false;
+    final day = bookingDay(booking);
+    if (day.isEmpty) return false;
+    return day.compareTo(dbDate(DateTime.now())) < 0;
+  }
+
+  /// Sets `bookings.bookingStatus` without sending notifications. Used to
+  /// close past sessions in bulk, where a push per session would be noise.
+  Future<void> setBookingStatusQuietly(int bookingId, String status) async {
+    if (bookingId <= 0 || status.trim().isEmpty) return;
+    await supabaseClient
+        .from(DatabaseSchema.bookingsTable)
+        .update({DatabaseSchema.bookingsStatus: status})
+        .eq(DatabaseSchema.bookingsId, bookingId);
+  }
+
+  static String _snapshotField(String? json, List<String> keys) {
+    final raw = (json ?? '').trim();
+    if (raw.isEmpty) return '';
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        for (final key in keys) {
+          final value = (decoded[key] ?? '').toString().trim();
+          if (value.isNotEmpty && value != 'null') return value;
+        }
+      }
+    } catch (_) {
+      // Malformed legacy snapshot: report as unknown.
+    }
+    return '';
+  }
+
+  /// City name from the booking's city snapshot, '' when unknown.
+  static String cityNameOf(BookingsModel booking) {
+    return _snapshotField(booking.cityStateJson, ['cityStateName', 'name']);
+  }
+
+  /// Area name from the booking's area snapshot, '' when unknown.
+  static String areaNameOf(BookingsModel booking) {
+    return _snapshotField(booking.areaJson, ['areaName', 'name']);
+  }
+
+  /// Plain-text payout statement for one doctor over [from]..[to], ready to
+  /// share on WhatsApp / email. Lists every paid, non-refunded session.
+  String buildDoctorStatementText({
+    required AdminCommissionSummary summary,
+    required List<BookingsModel> bookings,
+    required DateTime from,
+    required DateTime to,
+  }) {
+    final dateLabel = DateFormat('dd MMM yyyy');
+    final buffer = StringBuffer();
+    buffer.writeln('PhysioConnect — Payout Statement');
+    buffer.writeln('Doctor: ${summary.doctorName}');
+    buffer.writeln(
+      'Period: ${dateLabel.format(from)} to ${dateLabel.format(to)}',
+    );
+    buffer.writeln(
+      'Split: Doctor ${summary.doctorPercentageSplit}% / Platform '
+      '${100 - summary.doctorPercentageSplit}%',
+    );
+    buffer.writeln('');
+    buffer.writeln(
+      'Paid sessions: ${summary.paidCount} '
+      '(completed ${summary.paidCompletedCount}, '
+      'upcoming ${summary.paidActiveCount})',
+    );
+    buffer.writeln('Gross: ₹${_money(summary.grossRevenue)}');
+    buffer.writeln('Your share: ₹${_money(summary.doctorShare)}');
+    buffer.writeln('  Released: ₹${_money(summary.releasedAmount)}');
+    buffer.writeln('  On hold: ₹${_money(summary.onHoldAmount)}');
+    if (summary.notRoutedAmount > 0) {
+      buffer.writeln('  Settled manually: ₹${_money(summary.notRoutedAmount)}');
+    }
+    if (summary.refundedCount > 0) {
+      buffer.writeln(
+        'Refunded: ${summary.refundedCount} '
+        '(₹${_money(summary.refundedAmount)})',
+      );
+    }
+
+    final List<BookingsModel> paid = [];
+    for (final booking in bookings) {
+      if (booking.doctorId != summary.doctorUserId) continue;
+      if (!isPaid(booking) || isRefunded(booking)) continue;
+      paid.add(booking);
+    }
+    paid.sort((a, b) => bookingDay(a).compareTo(bookingDay(b)));
+    if (paid.isNotEmpty) {
+      buffer.writeln('');
+      buffer.writeln('Sessions:');
+      for (final booking in paid) {
+        final share = doctorShareFor(booking, doctor: summary.doctor);
+        final transfer = normalizeStatus(booking.transferStatus) == 'released'
+            ? 'released'
+            : (booking.razorpayTransferId ?? '').trim().isNotEmpty
+            ? 'on hold'
+            : 'manual';
+        final sessionName = (booking.safeSessionType().name).trim();
+        buffer.writeln(
+          '• ${bookingDay(booking)} ${booking.safeTimeslot().time.trim()} · '
+          '${sessionName.isEmpty ? 'Session' : sessionName} · '
+          '${booking.bookingStatus} · ₹${_money(share)} ($transfer)',
+        );
+      }
+    }
+    return buffer.toString();
   }
 }

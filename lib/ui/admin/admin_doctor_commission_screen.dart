@@ -262,6 +262,17 @@ class _AdminDoctorCommissionScreenState
                       ],
                     ),
                   ),
+                  if (canDrillDown && summary.paidCount > 0)
+                    IconButton(
+                      tooltip: 'Share payout statement',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => controller.shareDoctorStatement(summary),
+                      icon: const Icon(
+                        Icons.ios_share,
+                        size: 20,
+                        color: AppColors.medicalBlueDark,
+                      ),
+                    ),
                   if (canDrillDown)
                     const Icon(Icons.chevron_right, color: AppColors.textMuted),
                 ],

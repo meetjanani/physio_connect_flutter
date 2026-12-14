@@ -436,6 +436,8 @@ class AdminBookingActionTile extends StatelessWidget {
     this.onAction,
     this.busy = false,
     this.bookingCount = 1,
+    this.secondaryLabel,
+    this.onSecondary,
   });
 
   final BookingsModel booking;
@@ -447,6 +449,10 @@ class AdminBookingActionTile extends StatelessWidget {
 
   /// Sessions handled together with this one (bulk order / transfer).
   final int bookingCount;
+
+  /// Optional second, outlined action shown left of the main one.
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
 
   @override
   Widget build(BuildContext context) {
@@ -522,23 +528,32 @@ class AdminBookingActionTile extends StatelessWidget {
               ],
               if (actionLabel != null) ...[
                 const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: ElevatedButton.icon(
-                    onPressed: busy ? null : onAction,
-                    icon: busy
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(actionIcon ?? Icons.play_arrow, size: 18),
-                    label: Text(actionLabel!),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.medicalBlue,
-                      foregroundColor: AppColors.textOnDark,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (secondaryLabel != null) ...[
+                      OutlinedButton(
+                        onPressed: busy ? null : onSecondary,
+                        child: Text(secondaryLabel!),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    ElevatedButton.icon(
+                      onPressed: busy ? null : onAction,
+                      icon: busy
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(actionIcon ?? Icons.play_arrow, size: 18),
+                      label: Text(actionLabel!),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.medicalBlue,
+                        foregroundColor: AppColors.textOnDark,
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ],
