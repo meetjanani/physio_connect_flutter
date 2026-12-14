@@ -9,6 +9,7 @@ import '../ui/admin/admin_catalog_screen.dart';
 import '../ui/admin/admin_dashboard_screen.dart';
 import '../ui/admin/admin_doctor_commission_screen.dart';
 import '../ui/admin/admin_doctors_screen.dart';
+import '../ui/admin/doctor_onboarding/admin_doctor_onboarding_screen.dart';
 import '../ui/admin/admin_insights_screen.dart';
 import '../ui/admin/admin_management_hub_screen.dart';
 import '../ui/admin/admin_ops_screen.dart';
@@ -67,6 +68,7 @@ class AppPage {
   static const String adminManage = '/admin-manage';
   static const String adminOps = '/admin-ops';
   static const String adminDoctors = '/admin-doctors';
+  static const String adminDoctorOnboarding = '/admin-doctor-onboarding';
   static const String adminUsers = '/admin-users';
   static const String adminCatalog = '/admin-catalog';
   static const String adminInsights = '/admin-insights';
@@ -244,6 +246,11 @@ class AppPage {
     GetPage(
       name: AppPage.adminDoctors,
       page: () => const AdminDoctorsScreen(),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminDoctorOnboarding,
+      page: () => const AdminDoctorOnboardingScreen(),
       middlewares: [AuthGuard(), AdminGuard()],
     ),
     GetPage(
