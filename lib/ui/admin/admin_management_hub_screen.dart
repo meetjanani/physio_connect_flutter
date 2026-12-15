@@ -81,6 +81,14 @@ class AdminManagementHubScreen extends StatelessWidget {
                       route: AppPage.adminDoctors,
                     ),
                     _buildEntry(
+                      icon: Icons.assignment_ind_outlined,
+                      color: AppColors.therapyPurpleDark,
+                      title: 'Doctor Applications',
+                      subtitle:
+                          'Review in-app applications: approve, send back, reject',
+                      route: AppPage.adminDoctorApplications,
+                    ),
+                    _buildEntry(
                       icon: Icons.how_to_reg_outlined,
                       color: AppColors.wellnessGreenDark,
                       title: 'Onboard Doctor from Signup',

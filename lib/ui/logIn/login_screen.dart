@@ -199,17 +199,32 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildSignUpLink() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Column(
       children: [
-        Text(
-          'Don\'t have an account? ',
-          style: Theme.of(context).textTheme.bodyMedium,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Don\'t have an account? ',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            TextButton(
+              onPressed: () => Get.offNamed(AppPage.signUpScreen),
+              child: Text(
+                'Sign Up',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: AppColors.medicalBlue,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ),
-        TextButton(
-          onPressed: () => Get.offNamed(AppPage.signUpScreen),
-          child: Text(
-            'Sign Up',
+        TextButton.icon(
+          onPressed: () => Get.toNamed(AppPage.doctorApply),
+          icon: const Icon(Icons.medical_services_outlined, size: 18),
+          label: Text(
+            'Are you a physiotherapist? Apply to join',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: AppColors.medicalBlue,
               fontWeight: FontWeight.w600,

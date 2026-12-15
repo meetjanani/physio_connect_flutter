@@ -38,6 +38,9 @@ dependencies:
   firebase_messaging: ^16.0.0
   firebase_auth: ^6.0.1
   firebase_storage: ^13.0.0
+  # Doctors pick their photo and documents when applying. Kept on 10.x
+  # because html_editor_enhanced needs file_picker ^10.
+  file_picker: ^10.2.0
   flutter_local_notifications: ^19.4.0
   dio: ^5.9.0
   otp_text_field: ^1.1.3
