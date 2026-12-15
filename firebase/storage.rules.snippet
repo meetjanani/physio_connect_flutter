@@ -1,0 +1,36 @@
+// Firebase Storage rules for doctor applications.
+//
+// Paste the `match /Doctor_Applications/...` block (and the isApplicationAdmin
+// function) inside `match /b/{bucket}/o { ... }` in the Firebase Console:
+// Storage > Rules. Keep your existing rules for the other folders.
+//
+// Before you publish, check that no existing rule opens everything, such as
+//   match /{allPaths=**} { allow read, write: if true; }
+// or `if request.auth != null;` on {allPaths=**}. Rules add up, so a broad
+// rule like that would let any signed-in user read these documents.
+//
+// Replace the numbers below with the admin phone numbers (E.164), the same
+// ones as ADMIN_MOBILE_LIST in lib/utils/constants.dart.
+
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isApplicationAdmin() {
+      return request.auth != null
+        && request.auth.token.phone_number in ['+919999000001'];
+    }
+
+    // One folder per applicant (Firebase uid). Photo, passbook or cheque,
+    // Aadhaar front and back. Private: the applicant and admins only.
+    match /Doctor_Applications/{uid}/{fileName} {
+      allow read: if request.auth != null
+        && (request.auth.uid == uid || isApplicationAdmin());
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)|application/pdf');
+      allow delete: if false;
+    }
+  }
+}

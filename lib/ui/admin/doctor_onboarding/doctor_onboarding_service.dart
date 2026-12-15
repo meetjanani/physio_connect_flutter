@@ -5,9 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../model/doctor_model.dart';
+import '../../../model/user_model.dart';
 import '../../../model/user_model_supabase.dart';
 import '../../../utils/constants.dart';
 import '../../../utils/database_schema.dart';
+import '../../doctor_application/doctor_application_model.dart';
 import 'doctor_signup_csv.dart';
 
 /// Firebase Storage folder that already holds doctor photos.
@@ -75,6 +77,32 @@ class OnboardingPlan {
 
   /// New `users.mobileNumber` (E.164). Empty = keep the current number.
   String newMobileNumber = '';
+
+  /// Set when the plan comes from an in-app application, not the CSV.
+  DoctorApplication? application;
+
+  /// For an application whose number has no user yet: the user [run]
+  /// creates first (the doctor never made a platform account).
+  NewApplicantUser? newUser;
+
+  /// For an application: reads the photo the doctor uploaded (a private
+  /// Firebase Storage file) instead of downloading [photoUrl].
+  Future<Uint8List> Function()? photoLoader;
+}
+
+/// The `users` row made for an approved applicant.
+class NewApplicantUser {
+  NewApplicantUser({
+    required this.name,
+    required this.mobileNumber,
+    required this.email,
+  });
+
+  final String name;
+
+  /// E.164, e.g. +919876543210, as the login screen saves it.
+  final String mobileNumber;
+  final String email;
 }
 
 /// Outcome of one onboarding step, shown as a checklist line.
@@ -206,6 +234,109 @@ class DoctorOnboardingService {
       }
     }
     return plan;
+  }
+
+  /// Works out what [run] would do for an in-app application, without
+  /// writing anything. [edits] are fields the admin corrected while
+  /// reviewing (keys as in [ApplicationField]).
+  ///
+  /// [existingUsers] are `users` rows on the applicant's number (from the
+  /// edge function). With exactly one, that user becomes the doctor;
+  /// with none, [run] creates one.
+  Future<OnboardingPlan> buildPlanFromApplication(
+    DoctorApplication app, {
+    Map<String, String> edits = const {},
+    List<UserModelSupabase> existingUsers = const [],
+  }) async {
+    String value(String key, String original) => edits[key] ?? original;
+    final row = DoctorSignupRow(
+      email: value(ApplicationField.email, app.email).trim().toLowerCase(),
+      rawName: value(ApplicationField.name, app.name),
+      qualification: value(ApplicationField.qualification, app.qualification),
+      rawExperience: value(ApplicationField.experience, app.experience),
+      registrationNumber: value(ApplicationField.regNumber, app.regNumber),
+      about: value(ApplicationField.about, app.about),
+      specialties: const [],
+      rawPrice: app.suggestedPrice == null ? '' : '${app.suggestedPrice}',
+      city: titleCase(edits['cityName'] ?? app.cityName),
+      pincode: value(ApplicationField.pincode, app.pincode),
+      areas: app.areas.map((a) => a.name).toList(),
+      profilePictureUrl: '',
+      platformFeeAnswer: app.agreedPlatformFee ? 'Agree' : '',
+      submittedAt: app.submittedAt?.toIso8601String() ?? '',
+    );
+    final plan = OnboardingPlan(row)..application = app;
+
+    if (existingUsers.length == 1) {
+      plan.user = existingUsers.first;
+      plan.existingDoctor = await findDoctorByUserId(plan.user!.id);
+    } else if (existingUsers.isEmpty) {
+      plan.newUser = NewApplicantUser(
+        name: row.name,
+        mobileNumber:
+            normalizeIndianMobile(app.mobileNumber) ?? app.mobileNumber,
+        email: row.email,
+      );
+    }
+    // More than one user on the number: the admin links one by hand.
+    plan.emailMatches = existingUsers;
+
+    plan.sessionTypeIds.addAll(app.sessionTypeIds);
+
+    plan.cityName = row.city;
+    final cities = await _rows(DatabaseSchema.cityStateTable);
+    plan.existingCityId = app.cityStateId != null &&
+            cities.any(
+              (c) => int.tryParse('${c[DatabaseSchema.cityStateId]}') ==
+                  app.cityStateId,
+            ) &&
+            !edits.containsKey('cityName')
+        ? app.cityStateId
+        : matchCity(row.city, cities);
+
+    final areaRows = await _rows(DatabaseSchema.areaTable);
+    for (final picked in app.areas) {
+      final area = AreaPlan(name: titleCase(picked.name));
+      _matchArea(area, plan.existingCityId, areaRows);
+      plan.areas.add(area);
+    }
+
+    plan.percentageSplit = app.agreedPlatformFee
+        ? 80
+        : DEFAULT_DOCTOR_PERCENTAGE_SPLIT;
+    final existing = plan.existingDoctor;
+    if (existing != null &&
+        !app.agreedPlatformFee &&
+        (existing.percentageSplit ?? 0) > 0) {
+      plan.percentageSplit = existing.percentageSplit!;
+    }
+    // Approved doctors go live straight away.
+    plan.doctorIsActive = true;
+    return plan;
+  }
+
+  /// Creates the `users` row for an applicant, or finds the one a previous
+  /// run made. Same columns the in-app sign up saves.
+  Future<UserModelSupabase> createApplicantUser(NewApplicantUser draft) async {
+    final existing = await usersWithMobile(
+      draft.mobileNumber,
+      exceptUserId: -1,
+    );
+    if (existing.isNotEmpty) return existing.first;
+    final inserted = await _db
+        .from(DatabaseSchema.usersTable)
+        .insert({
+          ...UserModel(
+            name: draft.name,
+            mobileNumber: draft.mobileNumber,
+            doctorName: '',
+            doctorId: 0,
+          ).toJson(),
+          DatabaseSchema.usersGuestEmail: draft.email,
+        })
+        .select('*')
+        .single();
+    return UserModelSupabase.fromJson(inserted);
   }
 
   /// Re-matches [plan]'s areas after the admin changes the city or a name.
@@ -411,9 +542,32 @@ class DoctorOnboardingService {
     }
 
     final row = plan.row;
-    final user = plan.user;
 
-    // 1. Registered user.
+    // 1. Registered user (made now for an applicant who has none).
+    if (plan.user == null && plan.newUser != null) {
+      try {
+        plan.user = await createApplicantUser(plan.newUser!);
+        plan.newUser = null;
+        add(
+          OnboardingStepResult(
+            'Create the user',
+            true,
+            '${plan.user!.name ?? ''} · ${plan.user!.mobileNumber ?? ''} · '
+                'user #${plan.user!.id}',
+          ),
+        );
+      } catch (e) {
+        add(
+          OnboardingStepResult(
+            'Create the user',
+            false,
+            'Could not create the user: $e',
+          ),
+        );
+        return results;
+      }
+    }
+    final user = plan.user;
     if (user == null || user.id <= 0) {
       add(
         OnboardingStepResult(
@@ -599,7 +753,7 @@ class DoctorOnboardingService {
     );
 
     // 5. Profile picture.
-    if (plan.photoUrl.trim().isEmpty) {
+    if (plan.photoLoader == null && plan.photoUrl.trim().isEmpty) {
       add(
         OnboardingStepResult(
           'Profile picture',
@@ -610,7 +764,12 @@ class DoctorOnboardingService {
       );
     } else {
       try {
-        final bytes = await downloadPhoto(plan.photoUrl);
+        final bytes = plan.photoLoader != null
+            ? await plan.photoLoader!()
+            : await downloadPhoto(plan.photoUrl);
+        if (imageTypeOf(bytes) == null) {
+          throw StateError('The uploaded photo is not a JPEG, PNG or WebP.');
+        }
         final url = await uploadPhoto(bytes: bytes, userId: user.id);
         await _db
             .from(DatabaseSchema.doctorTable)

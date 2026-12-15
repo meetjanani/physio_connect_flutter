@@ -11,6 +11,7 @@ import '../../../utils/theme/app_spacing.dart';
 import '../../../utils/view_extension.dart';
 import '../admin_doctors_screen.dart';
 import '../admin_widgets.dart';
+import '../../doctor_application/doctor_application_api.dart';
 import 'doctor_onboarding_service.dart';
 import 'doctor_signup_csv.dart';
 
@@ -21,6 +22,11 @@ import 'doctor_signup_csv.dart';
 /// 2. Review what will be found or created (reads only).
 /// 3. Run: city, doctor row + session types, areas, photo, doctor role and
 ///    login mobile number, each reported as a checklist line.
+///
+/// Opened with an [ApplicationApproval] as the route argument, it approves
+/// an in-app application instead: no CSV, the user is created when the
+/// number has none, the photo comes from the doctor's upload, and the
+/// application is marked approved once every step succeeds.
 class AdminDoctorOnboardingScreen extends StatefulWidget {
   const AdminDoctorOnboardingScreen({super.key});
 
@@ -48,6 +54,47 @@ class _AdminDoctorOnboardingScreenState
 
   bool _loadingPlan = false;
   bool _running = false;
+
+  /// Set when approving an in-app application.
+  ApplicationApproval? _approval;
+  final DoctorApplicationApi _applicationApi = DoctorApplicationApi();
+  bool _approved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final args = Get.arguments;
+    if (args is ApplicationApproval) {
+      _approval = args;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _loadApplication(args),
+      );
+    }
+  }
+
+  Future<void> _loadApplication(ApplicationApproval approval) async {
+    setState(() {
+      _loadingPlan = true;
+      _plan = null;
+      _results = [];
+    });
+    try {
+      final plan = await _service.buildPlanFromApplication(
+        approval.application,
+        edits: approval.adminEdits,
+        existingUsers: approval.existingUsers,
+      );
+      final path = approval.application.photoPath;
+      if (path.isNotEmpty) {
+        plan.photoLoader = () => _applicationApi.fileBytes(path);
+      }
+      await _showPlan(plan);
+    } catch (e) {
+      showErrorSnackbar('Could not prepare this application: $e');
+    } finally {
+      if (mounted) setState(() => _loadingPlan = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -99,30 +146,34 @@ class _AdminDoctorOnboardingScreenState
     });
     try {
       final plan = await _service.buildPlan(row);
-      final sessionTypes = await AdminSupabaseController.to.getCatalogRows(
-        DatabaseSchema.sessionTypeTable,
-        orderColumn: DatabaseSchema.sessionTypeOrderBy,
-      );
-      for (final c in _areaNames) {
-        c.dispose();
-      }
-      _areaNames
-        ..clear()
-        ..addAll(plan.areas.map((a) => TextEditingController(text: a.name)));
-      _city.text = plan.cityName;
-      _photo.text = plan.photoUrl;
-      _split.text = '${plan.percentageSplit}';
-      _mobile.text = '';
-      if (!mounted) return;
-      setState(() {
-        _plan = plan;
-        _sessionTypes = sessionTypes;
-      });
+      await _showPlan(plan);
     } catch (e) {
       showErrorSnackbar('Could not check this doctor: $e');
     } finally {
       if (mounted) setState(() => _loadingPlan = false);
     }
+  }
+
+  Future<void> _showPlan(OnboardingPlan plan) async {
+    final sessionTypes = await AdminSupabaseController.to.getCatalogRows(
+      DatabaseSchema.sessionTypeTable,
+      orderColumn: DatabaseSchema.sessionTypeOrderBy,
+    );
+    for (final c in _areaNames) {
+      c.dispose();
+    }
+    _areaNames
+      ..clear()
+      ..addAll(plan.areas.map((a) => TextEditingController(text: a.name)));
+    _city.text = plan.cityName;
+    _photo.text = plan.photoUrl;
+    _split.text = '${plan.percentageSplit}';
+    _mobile.text = '';
+    if (!mounted) return;
+    setState(() {
+      _plan = plan;
+      _sessionTypes = sessionTypes;
+    });
   }
 
   Future<void> _pickUserManually() async {
@@ -133,6 +184,7 @@ class _AdminDoctorOnboardingScreenState
     );
     if (picked == null) return;
     plan.user = picked;
+    plan.newUser = null;
     plan.existingDoctor = await _service.findDoctorByUserId(picked.id);
     if (mounted) setState(() {});
   }
@@ -155,7 +207,7 @@ class _AdminDoctorOnboardingScreenState
     for (int i = 0; i < plan.areas.length && i < _areaNames.length; i++) {
       plan.areas[i].name = titleCase(_areaNames[i].text);
     }
-    plan.photoUrl = _photo.text.trim();
+    if (plan.application == null) plan.photoUrl = _photo.text.trim();
     final split = int.tryParse(_split.text.trim());
     if (split == null || split < 0 || split > 100) {
       return 'Doctor split must be a number from 0 to 100.';
@@ -173,7 +225,7 @@ class _AdminDoctorOnboardingScreenState
       plan.newMobileNumber = mobile;
     }
     if (plan.cityName.isEmpty) return 'Enter the city.';
-    if (plan.user == null) {
+    if (plan.user == null && plan.newUser == null) {
       return 'Link a registered user first. The doctor must sign up in the '
           'app before a profile can be made.';
     }
@@ -193,31 +245,46 @@ class _AdminDoctorOnboardingScreenState
       await _service.refreshAreaMatches(plan);
     } catch (_) {}
 
-    final user = plan.user!;
+    final user = plan.user;
+    final newUser = plan.newUser;
     final included = plan.areas.where((a) => a.include).toList();
     final newAreas = included.where((a) => !a.exists).map((a) => a.name);
     final lines = <String>[
+      if (user == null && newUser != null)
+        '• Create the user ${newUser.name} with login number '
+            '${newUser.mobileNumber}',
       '• ${plan.existingDoctor == null ? 'Create' : 'Update'} the doctor '
-          'profile for ${plan.row.name} (user #${user.id})',
+          'profile for ${plan.row.name}'
+          '${user == null ? '' : ' (user #${user.id})'}',
       '• ${plan.sessionTypeIds.length} session types, doctor split '
           '${plan.percentageSplit}%',
       if (plan.existingCityId == null) '• Create the city ${plan.cityName}',
       if (newAreas.isNotEmpty) '• Create areas: ${newAreas.join(', ')}',
       if (plan.assignAreasToDoctor && included.isNotEmpty)
         '• Assign this doctor to areas that have no doctor',
-      if (plan.photoUrl.isNotEmpty)
-        '• Upload the profile picture to Firebase Storage',
+      if (plan.photoUrl.isNotEmpty || plan.photoLoader != null)
+        '• Copy the profile picture to $doctorPhotoStorageFolder/',
       '• Set the user role to Doctor',
       if (plan.newMobileNumber.isNotEmpty)
-        '• Change the login number from ${user.mobileNumber ?? '-'} to '
+        '• Change the login number from ${user?.mobileNumber ?? '-'} to '
             '${plan.newMobileNumber}. The doctor signs in with the new '
             'number from now on; the old number stops reaching this '
             'account.',
     ];
+    if (plan.application != null) {
+      lines.add(
+        '• Mark the application approved and email the doctor. The profile '
+        '${plan.doctorIsActive ? 'is live for patients straight away' : 'stays hidden (Active is off)'}.',
+      );
+    }
     final ok = await adminConfirm(
-      title: 'Onboard ${plan.row.name}?',
+      title: plan.application != null
+          ? 'Approve ${plan.row.name}?'
+          : 'Onboard ${plan.row.name}?',
       message: 'This writes to the live database:\n\n${lines.join('\n')}',
-      confirmLabel: 'Onboard doctor',
+      confirmLabel: plan.application != null
+          ? 'Approve and onboard'
+          : 'Onboard doctor',
     );
     if (!ok) return;
 
@@ -232,9 +299,16 @@ class _AdminDoctorOnboardingScreenState
           if (mounted) setState(() => _results = [..._results, result]);
         },
       );
-      final failed = _results.where((r) => !r.ok).length;
+      var failed = _results.where((r) => !r.ok).length;
+      if (failed == 0 && plan.application != null) {
+        failed += await _markApproved(plan) ? 0 : 1;
+      }
       if (failed == 0) {
-        showSuccessSnackbar('${plan.row.name} is onboarded.');
+        showSuccessSnackbar(
+          plan.application != null
+              ? '${plan.row.name} is approved and live.'
+              : '${plan.row.name} is onboarded.',
+        );
       } else {
         showErrorSnackbar(
           '$failed step${failed == 1 ? '' : 's'} did not finish. Fix and run '
@@ -248,6 +322,40 @@ class _AdminDoctorOnboardingScreenState
     }
   }
 
+  /// Last step for an application: record the approval. Returns success.
+  Future<bool> _markApproved(OnboardingPlan plan) async {
+    final approval = _approval;
+    final doctorId = plan.existingDoctor?.id;
+    final userId = plan.user?.id;
+    if (approval == null || doctorId == null || userId == null) return false;
+    OnboardingStepResult result;
+    try {
+      await _applicationApi.adminMarkApproved(
+        id: approval.application.id,
+        doctorId: doctorId,
+        userId: userId,
+        fieldReview: approval.fieldReview,
+        adminEdits: approval.adminEdits,
+        overallNote: approval.overallNote,
+      );
+      _approved = true;
+      result = OnboardingStepResult(
+        'Application',
+        true,
+        'Marked approved; the doctor was emailed',
+      );
+    } catch (e) {
+      result = OnboardingStepResult(
+        'Application',
+        false,
+        'The profile is made, but the application could not be marked '
+            'approved: $e. Run again to retry.',
+      );
+    }
+    if (mounted) setState(() => _results = [..._results, result]);
+    return result.ok;
+  }
+
   // ---------------------------------------------------------------------------
   // UI
   // ---------------------------------------------------------------------------
@@ -255,7 +363,10 @@ class _AdminDoctorOnboardingScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: commonAppBar('Onboard Doctor', isBackButtonVisible: true),
+      appBar: commonAppBar(
+        _approval != null ? 'Approve Doctor' : 'Onboard Doctor',
+        isBackButtonVisible: true,
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -266,7 +377,7 @@ class _AdminDoctorOnboardingScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ..._buildCsvSection(),
+                    if (_approval == null) ..._buildCsvSection(),
                     if (_loadingPlan)
                       const Padding(
                         padding: EdgeInsets.all(AppSpacing.lg),
@@ -406,7 +517,14 @@ class _AdminDoctorOnboardingScreenState
       // Registered user.
       _card([
         Text('Registered user', style: _labelStyle),
-        if (user != null) ...[
+        if (user == null && plan.newUser != null) ...[
+          _note(
+            'No user has ${plan.newUser!.mobileNumber} yet. A user is '
+            'created for ${plan.newUser!.name} with this number, so the '
+            'doctor signs in with it.',
+            color: AppColors.textPrimary,
+          ),
+        ] else if (user != null) ...[
           _note(
             '${user.name ?? ''} · ${user.mobileNumber ?? '-'} · '
             '${user.userType ?? ''} · user #${user.id}',
@@ -420,7 +538,9 @@ class _AdminDoctorOnboardingScreenState
             ),
         ] else if (plan.emailMatches.length > 1) ...[
           _note(
-            '${plan.emailMatches.length} users have this email. Pick one:',
+            plan.application != null
+                ? '${plan.emailMatches.length} users have this number. Pick one:'
+                : '${plan.emailMatches.length} users have this email. Pick one:',
             color: AppColors.warningDark,
           ),
           ...plan.emailMatches.map(
@@ -562,6 +682,21 @@ class _AdminDoctorOnboardingScreenState
       ]),
 
       // Photo and login.
+      if (plan.application != null)
+        _card([
+          Text('Profile picture and login', style: _labelStyle),
+          _note(
+            plan.photoLoader != null
+                ? 'The photo the doctor uploaded is copied to '
+                      '$doctorPhotoStorageFolder/ and set on the profile.'
+                : 'The application has no photo.',
+          ),
+          _note(
+            'The doctor signs in with ${plan.newUser?.mobileNumber ?? user?.mobileNumber ?? 'their number'}, '
+            'the number they verified when applying.',
+          ),
+        ])
+      else
       _card([
         Text('Profile picture', style: _labelStyle),
         const SizedBox(height: 8),
@@ -592,7 +727,7 @@ class _AdminDoctorOnboardingScreenState
       ]),
 
       ElevatedButton.icon(
-        onPressed: _running ? null : _run,
+        onPressed: _running || _approved ? null : _run,
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.medicalBlue,
           foregroundColor: AppColors.textOnDark,
@@ -608,7 +743,15 @@ class _AdminDoctorOnboardingScreenState
                 ),
               )
             : const Icon(Icons.how_to_reg_outlined),
-        label: Text(_running ? 'Onboarding…' : 'Onboard doctor'),
+        label: Text(
+          _approved
+              ? 'Approved'
+              : _running
+              ? 'Onboarding…'
+              : plan.application != null
+              ? 'Approve and onboard'
+              : 'Onboard doctor',
+        ),
       ),
       const SizedBox(height: AppSpacing.md),
     ];

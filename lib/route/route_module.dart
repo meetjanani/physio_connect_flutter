@@ -10,6 +10,10 @@ import '../ui/admin/admin_dashboard_screen.dart';
 import '../ui/admin/admin_doctor_commission_screen.dart';
 import '../ui/admin/admin_doctors_screen.dart';
 import '../ui/admin/doctor_onboarding/admin_doctor_onboarding_screen.dart';
+import '../ui/admin/doctor_applications/admin_doctor_application_review_screen.dart';
+import '../ui/admin/doctor_applications/admin_doctor_applications_screen.dart';
+import '../ui/doctor_application/doctor_application_screen.dart';
+import '../ui/doctor_application/doctor_apply_verify_screen.dart';
 import '../ui/admin/admin_insights_screen.dart';
 import '../ui/admin/admin_management_hub_screen.dart';
 import '../ui/admin/admin_ops_screen.dart';
@@ -44,6 +48,10 @@ class AppPage {
   static const splashScreen = '/splash';
   static const loginScreen = '/login';
   static const signUpScreen = '/register';
+
+  // Doctor applications (no platform account yet)
+  static const doctorApply = '/doctor-apply';
+  static const doctorApplication = '/doctor-application';
   static const dashboardScreen = '/dashboard';
   static const doctorDashboardScreen = '/doctorDashboard';
   static const selectServiceCity = '/selectServiceCity';
@@ -69,6 +77,9 @@ class AppPage {
   static const String adminOps = '/admin-ops';
   static const String adminDoctors = '/admin-doctors';
   static const String adminDoctorOnboarding = '/admin-doctor-onboarding';
+  static const String adminDoctorApplications = '/admin-doctor-applications';
+  static const String adminDoctorApplicationReview =
+      '/admin-doctor-application-review';
   static const String adminUsers = '/admin-users';
   static const String adminCatalog = '/admin-catalog';
   static const String adminInsights = '/admin-insights';
@@ -252,6 +263,25 @@ class AppPage {
       name: AppPage.adminDoctorOnboarding,
       page: () => const AdminDoctorOnboardingScreen(),
       middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminDoctorApplications,
+      page: () => const AdminDoctorApplicationsScreen(),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.adminDoctorApplicationReview,
+      page: () => const AdminDoctorApplicationReviewScreen(),
+      middlewares: [AuthGuard(), AdminGuard()],
+    ),
+    GetPage(
+      name: AppPage.doctorApply,
+      page: () => const DoctorApplyVerifyScreen(),
+    ),
+    GetPage(
+      name: AppPage.doctorApplication,
+      page: () => const DoctorApplicationScreen(),
+      middlewares: [ApplicantGuard()],
     ),
     GetPage(
       name: AppPage.adminUsers,

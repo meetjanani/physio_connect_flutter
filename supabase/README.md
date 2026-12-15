@@ -10,6 +10,7 @@ Also apply newer migrations in order:
 - `migrations/20261003120000_doctor_public_catalog.sql` (`doctor_public` view + optional SELECT policy for active profiles)
 - `migrations/20261004010000_online_session_meet.sql` (`session_type.mode`, `bookings.meetingUrl`)
 - `migrations/20261129120000_user_push_tokens.sql` (`user_push_tokens`: push to every device a user is signed in on — Android app and website)
+- `migrations/20261215090000_doctor_applications.sql` (`doctor_application`, `doctor_application_review`: in-app doctor applications). Undo with `rollbacks/20261215090000_doctor_applications_down.sql`.
 
 ## Online sessions (Google Meet)
 
@@ -25,6 +26,23 @@ Scheduling stays in the app (date + slot + pay). Video is a **Join** URL on the 
    Optional: `PHYSIOCONNECT_EMAIL` (defaults to `physioconnect.app@gmail.com`) is always added as a Meet attendee, along with the patient's and doctor's `users.guestEmail`.
 4. If those secrets are missing, doctors can tap **Create Meet** / **Paste link** on the appointment.
 5. WhatsApp is a backup chat (`wa.me`), not a scheduled video room.
+
+## Doctor applications (in-app sign-up with admin review)
+
+Doctors tap **Are you a physiotherapist? Apply to join** on the login screen, verify their number by SMS, fill in a four-step form and submit. Admins review it under **Admin > Doctor Applications**: mark each field OK, Needs change (with a note) or fix it, then send it back, reject it, or approve it. Approving opens the onboarding screen, which creates the user (if the number has none), the doctor profile, city and areas, copies the photo, and then marks the application approved. The doctor signs in with the number they verified.
+
+To switch it on:
+
+1. Run `migrations/20261215090000_doctor_applications.sql` in the SQL editor. Both tables have row-level security on and no policies, so the app's anon key can't read them; everything goes through the function below. To undo, run `rollbacks/20261215090000_doctor_applications_down.sql` (this deletes all applications; files in Storage stay).
+2. Deploy the function: `supabase functions deploy doctor-application --no-verify-jwt`. It checks the caller's Firebase ID token itself (header `x-firebase-token`), because the app signs in with Firebase, not Supabase Auth.
+3. Secrets it uses:
+   - The service role key (Supabase sets `SUPABASE_SECRET_KEYS` / `SUPABASE_SERVICE_ROLE_KEY` for functions).
+   - Optional `ADMIN_MOBILE_LIST`: comma-separated admin numbers (`+91…`). Users with `users.userType = 'admin'` are admins without it.
+   - Optional email: the same `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `GOOGLE_CALENDAR_REFRESH_TOKEN` as `send-email`, plus `PHYSIOCONNECT_EMAIL` for the "new application" alert. Without them, no emails are sent and everything else works.
+4. Firebase Storage: paste the rules in [`../firebase/storage.rules.snippet`](../firebase/storage.rules.snippet) (Console > Storage > Rules) with your admin numbers. Files go to `Doctor_Applications/<firebase uid>/`. Before publishing, check that no existing rule opens all paths.
+5. Close the Google Form once the in-app flow is live. The CSV onboarding screen keeps working for older answers.
+
+Files are kept after a decision (they are the record of what was checked). Admins open them through short download links; don't paste those links anywhere else.
 
 ## 5-doctor soft launch
 

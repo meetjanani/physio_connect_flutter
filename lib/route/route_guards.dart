@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
 import '../ui/book_session/booking_controller.dart';
+import '../ui/doctor_application/applicant_session.dart';
 import '../utils/constants.dart';
 import 'route_module.dart';
 
@@ -18,8 +19,26 @@ class AuthGuard extends GetMiddleware {
 
   @override
   RouteSettings? redirect(String? route) {
+    if (FirebaseAuth.instance.currentUser == null) {
+      return const RouteSettings(name: AppPage.loginScreen);
+    }
+    // A doctor who only verified their number to apply has no platform
+    // account yet: keep them on their application.
+    if (ApplicantSession.active) {
+      return const RouteSettings(name: AppPage.doctorApplication);
+    }
+    return null;
+  }
+}
+
+/// The application screens need the number verified first.
+class ApplicantGuard extends GetMiddleware {
+  ApplicantGuard() : super(priority: 0);
+
+  @override
+  RouteSettings? redirect(String? route) {
     if (FirebaseAuth.instance.currentUser != null) return null;
-    return const RouteSettings(name: AppPage.loginScreen);
+    return const RouteSettings(name: AppPage.doctorApply);
   }
 }
 
