@@ -108,7 +108,8 @@ class _AdminDoctorApplicationReviewScreenState
     _marks.clear();
     for (final field in ApplicationField.all) {
       final previous = app.fieldReview[field]?.mark;
-      _marks[field] = app.status == ApplicationStatus.resubmitted &&
+      _marks[field] =
+          app.status == ApplicationStatus.resubmitted &&
               previous != FieldMark.needsChange
           ? previous
           : null;
@@ -376,7 +377,9 @@ class _AdminDoctorApplicationReviewScreenState
           CircleAvatar(
             radius: 32,
             backgroundColor: AppColors.medicalBlueLight,
-            backgroundImage: _photoUrl == null ? null : NetworkImage(_photoUrl!),
+            backgroundImage: _photoUrl == null
+                ? null
+                : NetworkImage(_photoUrl!),
             child: _photoUrl == null ? const Icon(Icons.person) : null,
           ),
           const SizedBox(width: AppSpacing.md),
@@ -679,11 +682,10 @@ class _AdminDoctorApplicationReviewScreenState
     style: TextStyle(color: color, fontSize: 14, height: 1.35),
   );
 
-  Widget _note(String text, {Color color = AppColors.textSecondary}) =>
-      Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Text(text, style: TextStyle(fontSize: 12.5, color: color)),
-      );
+  Widget _note(String text, {Color color = AppColors.textSecondary}) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Text(text, style: TextStyle(fontSize: 12.5, color: color)),
+  );
 
   TextStyle get _label => const TextStyle(
     fontSize: 14,

@@ -451,7 +451,8 @@ String? closeExistingName(String typed, Iterable<String> existing) {
       String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP') {
     return ('webp', 'image/webp');
   }
-  if (bytes.length >= 4 && String.fromCharCodes(bytes.sublist(0, 4)) == '%PDF') {
+  if (bytes.length >= 4 &&
+      String.fromCharCodes(bytes.sublist(0, 4)) == '%PDF') {
     return ('pdf', 'application/pdf');
   }
   return null;

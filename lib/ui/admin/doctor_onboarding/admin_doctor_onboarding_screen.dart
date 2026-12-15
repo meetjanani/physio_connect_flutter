@@ -697,34 +697,34 @@ class _AdminDoctorOnboardingScreenState
           ),
         ])
       else
-      _card([
-        Text('Profile picture', style: _labelStyle),
-        const SizedBox(height: 8),
-        _field(
-          _photo,
-          'Photo link (Drive link from the form, or any image URL)',
-        ),
-        _note(
-          'The Drive file must be shared as "Anyone with the link", or paste '
-          'a direct image link instead. It is copied to Firebase Storage '
-          '($doctorPhotoStorageFolder/) and set as the profile picture.',
-        ),
-        const SizedBox(height: 12),
-        Text('Login mobile number', style: _labelStyle),
-        const SizedBox(height: 8),
-        _field(
-          _mobile,
-          'New login number (leave empty to keep ${user?.mobileNumber ?? 'the current one'})',
-          keyboardType: TextInputType.phone,
-          hint: '9876543210',
-        ),
-        _note(
-          'Doctors sign in with this number and an SMS code. The number must '
-          'not belong to another user. A Firebase test number also needs to '
-          'be added in the Firebase Console (Authentication > Sign-in '
-          'method > Phone).',
-        ),
-      ]),
+        _card([
+          Text('Profile picture', style: _labelStyle),
+          const SizedBox(height: 8),
+          _field(
+            _photo,
+            'Photo link (Drive link from the form, or any image URL)',
+          ),
+          _note(
+            'The Drive file must be shared as "Anyone with the link", or paste '
+            'a direct image link instead. It is copied to Firebase Storage '
+            '($doctorPhotoStorageFolder/) and set as the profile picture.',
+          ),
+          const SizedBox(height: 12),
+          Text('Login mobile number', style: _labelStyle),
+          const SizedBox(height: 8),
+          _field(
+            _mobile,
+            'New login number (leave empty to keep ${user?.mobileNumber ?? 'the current one'})',
+            keyboardType: TextInputType.phone,
+            hint: '9876543210',
+          ),
+          _note(
+            'Doctors sign in with this number and an SMS code. The number must '
+            'not belong to another user. A Firebase test number also needs to '
+            'be added in the Firebase Console (Authentication > Sign-in '
+            'method > Phone).',
+          ),
+        ]),
 
       ElevatedButton.icon(
         onPressed: _running || _approved ? null : _run,

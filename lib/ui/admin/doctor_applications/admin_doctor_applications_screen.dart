@@ -15,10 +15,7 @@ class AdminDoctorApplicationsScreen extends StatelessWidget {
   const AdminDoctorApplicationsScreen({super.key});
 
   static const List<(String, List<ApplicationStatus>)> _tabs = [
-    (
-      'Waiting',
-      [ApplicationStatus.submitted, ApplicationStatus.resubmitted],
-    ),
+    ('Waiting', [ApplicationStatus.submitted, ApplicationStatus.resubmitted]),
     ('Sent back', [ApplicationStatus.changesRequested]),
     ('Approved', [ApplicationStatus.approved]),
     ('Rejected', [ApplicationStatus.rejected]),
@@ -147,16 +144,13 @@ class _ApplicationListState extends State<_ApplicationList>
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            adminBadge(
-              app.status.label,
-              switch (app.status) {
-                ApplicationStatus.approved => AppColors.successDark,
-                ApplicationStatus.rejected => AppColors.errorDark,
-                ApplicationStatus.changesRequested => AppColors.warningDark,
-                ApplicationStatus.draft => AppColors.textMuted,
-                _ => AppColors.medicalBlueDark,
-              },
-            ),
+            adminBadge(app.status.label, switch (app.status) {
+              ApplicationStatus.approved => AppColors.successDark,
+              ApplicationStatus.rejected => AppColors.errorDark,
+              ApplicationStatus.changesRequested => AppColors.warningDark,
+              ApplicationStatus.draft => AppColors.textMuted,
+              _ => AppColors.medicalBlueDark,
+            }),
             const Icon(Icons.chevron_right),
           ],
         ),

@@ -278,7 +278,9 @@ class _DoctorApplicationScreenState extends State<DoctorApplicationScreen> {
     final resubmitting = app.status == ApplicationStatus.changesRequested;
     final ok = await Get.dialog<bool>(
       AlertDialog(
-        title: Text(resubmitting ? 'Send your changes?' : 'Submit application?'),
+        title: Text(
+          resubmitting ? 'Send your changes?' : 'Submit application?',
+        ),
         content: const Text(
           'Our team will check your details and documents. You can\'t change '
           'them while the review is on, and we\'ll email you the outcome.',
@@ -315,20 +317,26 @@ class _DoctorApplicationScreenState extends State<DoctorApplicationScreen> {
     if (_uploading != null) return;
     final PlatformFile? file;
     try {
-      file = await FilePicker.pickFile(
+      final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: column == 'photoPath'
             ? ['jpg', 'jpeg', 'png', 'webp']
             : ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+        withData: true,
       );
+      file = result?.files.firstOrNull;
     } catch (_) {
       showErrorSnackbar('We couldn\'t open your files. Please try again.');
       return;
     }
     if (file == null) return;
+    final bytes = file.bytes;
+    if (bytes == null) {
+      showErrorSnackbar('We couldn\'t read that file. Please try another.');
+      return;
+    }
     setState(() => _uploading = column);
     try {
-      final bytes = await file.readAsBytes();
       final uploadField = switch (column) {
         'aadhaarFrontPath' => 'aadhaarFront',
         'aadhaarBackPath' => 'aadhaarBack',
@@ -463,8 +471,8 @@ class _DoctorApplicationScreenState extends State<DoctorApplicationScreen> {
 
   Widget _form() {
     final app = _app;
-    final changes = !_startingOver &&
-        app?.status == ApplicationStatus.changesRequested;
+    final changes =
+        !_startingOver && app?.status == ApplicationStatus.changesRequested;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -485,9 +493,7 @@ class _DoctorApplicationScreenState extends State<DoctorApplicationScreen> {
                   await _submit();
                 }
               },
-              onStepCancel: _step == 0
-                  ? null
-                  : () => setState(() => _step--),
+              onStepCancel: _step == 0 ? null : () => setState(() => _step--),
               controlsBuilder: (context, details) => Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.md),
                 child: Wrap(
@@ -653,11 +659,7 @@ class _DoctorApplicationScreenState extends State<DoctorApplicationScreen> {
           _qualification,
           hint: 'e.g. BPT, MPT (Ortho)',
         ),
-        _text(
-          ApplicationField.experience,
-          _experience,
-          hint: 'e.g. 5 years',
-        ),
+        _text(ApplicationField.experience, _experience, hint: 'e.g. 5 years'),
         _text(
           ApplicationField.regNumber,
           _regNumber,
@@ -943,7 +945,8 @@ class _DoctorApplicationScreenState extends State<DoctorApplicationScreen> {
   }
 
   Widget _documentsStep() {
-    final firstTime = _app == null ||
+    final firstTime =
+        _app == null ||
         _startingOver ||
         _app!.status == ApplicationStatus.draft;
     return Column(
@@ -1016,16 +1019,14 @@ class _DoctorApplicationScreenState extends State<DoctorApplicationScreen> {
               onPressed: enabled && _uploading == null
                   ? () => _pickFile(column, field)
                   : null,
-              child: Text(
-                enabled ? (has ? 'Replace' : 'Upload') : 'Locked',
-              ),
+              child: Text(enabled ? (has ? 'Replace' : 'Upload') : 'Locked'),
             ),
     );
   }
 
-  TextStyle get _title => Theme.of(context).textTheme.titleLarge!.copyWith(
-    fontWeight: FontWeight.w700,
-  );
+  TextStyle get _title => Theme.of(
+    context,
+  ).textTheme.titleLarge!.copyWith(fontWeight: FontWeight.w700);
 
   String _date(DateTime value) => DateFormat('d MMM yyyy').format(value);
 }

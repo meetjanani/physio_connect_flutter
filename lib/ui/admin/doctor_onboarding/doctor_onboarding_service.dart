@@ -285,9 +285,11 @@ class DoctorOnboardingService {
 
     plan.cityName = row.city;
     final cities = await _rows(DatabaseSchema.cityStateTable);
-    plan.existingCityId = app.cityStateId != null &&
+    plan.existingCityId =
+        app.cityStateId != null &&
             cities.any(
-              (c) => int.tryParse('${c[DatabaseSchema.cityStateId]}') ==
+              (c) =>
+                  int.tryParse('${c[DatabaseSchema.cityStateId]}') ==
                   app.cityStateId,
             ) &&
             !edits.containsKey('cityName')

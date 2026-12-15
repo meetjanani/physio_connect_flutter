@@ -79,8 +79,9 @@ class _DoctorApplyVerifyScreenState extends State<DoctorApplyVerifyScreen> {
         timeout: const Duration(seconds: 60),
         verificationCompleted: (credential) async {
           // Android can read the SMS by itself.
-          await _signIn(() =>
-              FirebaseAuth.instance.signInWithCredential(credential));
+          await _signIn(
+            () => FirebaseAuth.instance.signInWithCredential(credential),
+          );
         },
         verificationFailed: (e) {
           if (mounted) setState(() => _busy = false);
@@ -119,9 +120,7 @@ class _DoctorApplyVerifyScreenState extends State<DoctorApplyVerifyScreen> {
       verificationId: _verificationId ?? '',
       smsCode: code,
     );
-    await _signIn(
-      () => FirebaseAuth.instance.signInWithCredential(credential),
-    );
+    await _signIn(() => FirebaseAuth.instance.signInWithCredential(credential));
   }
 
   Future<void> _signIn(Future<UserCredential> Function() action) async {

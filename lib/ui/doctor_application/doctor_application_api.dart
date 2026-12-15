@@ -112,8 +112,9 @@ class DoctorApplicationApi {
   /// Saves the given fields (keys are column names, e.g. `name`,
   /// `photoPath`). Starts a draft when there is none yet.
   Future<DoctorApplication> save(Map<String, dynamic> fields) async {
-    final app = _application((await _call('save', {'fields': fields}))[
-        'application']);
+    final app = _application(
+      (await _call('save', {'fields': fields}))['application'],
+    );
     if (app == null) throw DoctorApplicationException('Nothing was saved.');
     return app;
   }
@@ -181,7 +182,9 @@ class DoctorApplicationApi {
     if (list is! List) return [];
     return list
         .whereType<Map>()
-        .map((row) => DoctorApplication.fromJson(Map<String, dynamic>.from(row)))
+        .map(
+          (row) => DoctorApplication.fromJson(Map<String, dynamic>.from(row)),
+        )
         .toList();
   }
 
