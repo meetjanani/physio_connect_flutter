@@ -1,8 +1,12 @@
+# Local development
+
+`scripts/local_dev.sh up` starts this backend on your machine with dummy data. See [`../AGENTS.md`](../AGENTS.md).
+
 # Publishing service coverage
 
 Run the migration in `migrations/20260921182448_service_coverage.sql` against the Supabase project before releasing the mobile flow.
 
-Also apply newer migrations in order:
+Also apply newer migrations in order (production already has the ones up to 14 Dec 2026; those files are gone and `migrations/20261214233959_baseline_from_production.sql` holds the result):
 
 - `migrations/20260925150000_booking_bulk_group.sql`
 - `migrations/20260926140000_ratings_and_doctor_privacy.sql` (ratings columns + doctor.userId index)
