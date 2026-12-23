@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -19,11 +20,9 @@ import '../model/user_model_supabase.dart';
 import '../model/verify_razorpay_payment_order_model.dart';
 import 'admin_supabase_controller.dart';
 import '../utils/database_schema.dart';
-import '../utils/secure_storage/notification_service.dart';
 
 class SupabaseController {
   static SupabaseController get to => Get.find();
-  final notificationService = NotificationService();
   final SupabaseClient supabaseClient = Supabase.instance.client;
 
   Future<BookingsModel?> getBookingById(String bookingId) async {
@@ -182,43 +181,6 @@ class SupabaseController {
     } catch (e) {
       debugPrint('Push: could not clear users.firebaseToken: $e');
     }
-  }
-
-  /// Every push token registered for [userId], newest device first.
-  Future<List<String>> getPushTokens(int userId) async {
-    final tokens = <String>[];
-    void add(dynamic value) {
-      final token = value?.toString().trim() ?? '';
-      if (token.isNotEmpty && token != 'null' && !tokens.contains(token)) {
-        tokens.add(token);
-      }
-    }
-
-    try {
-      final rows = await supabaseClient
-          .from(DatabaseSchema.pushTokensTable)
-          .select(DatabaseSchema.pushTokensToken)
-          .eq(DatabaseSchema.pushTokensUserId, userId)
-          .order(DatabaseSchema.pushTokensUpdatedAt, ascending: false)
-          .limit(10);
-      for (final row in rows) {
-        add(row[DatabaseSchema.pushTokensToken]);
-      }
-    } catch (e) {
-      debugPrint('Push: could not read ${DatabaseSchema.pushTokensTable}: $e');
-    }
-    try {
-      final rows = await supabaseClient
-          .from(DatabaseSchema.usersTable)
-          .select(DatabaseSchema.userFirebaseToken)
-          .eq(DatabaseSchema.usersId, userId);
-      for (final row in rows) {
-        add(row[DatabaseSchema.userFirebaseToken]);
-      }
-    } catch (e) {
-      debugPrint('Push: could not read users.firebaseToken: $e');
-    }
-    return tokens;
   }
 
   Future<void> updateUserEmail(int userId, String email) async {
@@ -1006,29 +968,33 @@ class SupabaseController {
     };
   }
 
-  /// Pushes a notification to every device of [userIdOfDoctor] (despite the
-  /// name, any user id: patient or doctor).
-  Future<bool> sentNotification(
-    int userIdOfDoctor,
-    String title,
-    String messageBody,
-  ) async {
-    if (userIdOfDoctor <= 0) return false;
+  /// Notifies one side of a booking on all their devices.
+  ///
+  /// The `send-booking-push` edge function checks that the signed-in user is
+  /// part of the booking (or an admin), finds the devices and sends. The app
+  /// never reads other people's push tokens or holds a Google token.
+  Future<bool> sendBookingPush({
+    required int bookingId,
+    required bool toDoctor,
+    required String title,
+    required String body,
+  }) async {
+    if (bookingId <= 0) return false;
     try {
-      final tokens = await getPushTokens(userIdOfDoctor);
-      var anySent = false;
-      for (final token in tokens) {
-        final result = await notificationService.sendPushNotification(
-          token,
-          title,
-          messageBody,
-        );
-        if (result == PushSendResult.sent) anySent = true;
-        if (result == PushSendResult.invalidToken) {
-          await removePushToken(userIdOfDoctor, token);
-        }
-      }
-      return anySent;
+      final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (idToken == null) return false;
+      final response = await supabaseClient.functions.invoke(
+        'send-booking-push',
+        headers: {'x-firebase-token': idToken},
+        body: {
+          'bookingId': bookingId,
+          'to': toDoctor ? 'doctor' : 'patient',
+          'title': title,
+          'body': body,
+        },
+      );
+      final data = response.data;
+      return data is Map && ((data['sent'] as num?) ?? 0) > 0;
     } catch (e) {
       debugPrint('Error in send notification: $e');
       return false;

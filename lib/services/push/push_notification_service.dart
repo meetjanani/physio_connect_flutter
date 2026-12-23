@@ -11,7 +11,6 @@ import '../../model/user_model_supabase.dart';
 import '../../route/route_module.dart';
 import '../../supabase/supabase_controller.dart';
 import '../../utils/app_shared_preference.dart' as prefs;
-import '../../utils/secure_storage/notification_service.dart';
 import 'web_push_bridge.dart';
 
 /// Where the website stands with push on this browser.
@@ -44,6 +43,10 @@ enum WebPushState {
 class PushNotificationService {
   PushNotificationService._();
   static final PushNotificationService instance = PushNotificationService._();
+
+  /// Android channel for push alerts. The `send-booking-push` edge function
+  /// names the same channel.
+  static const String androidChannelId = 'physio_connect_alerts';
 
   static const String _tapPayload = 'push';
 
@@ -143,7 +146,7 @@ class PushNotificationService {
         >()
         ?.createNotificationChannel(
           const AndroidNotificationChannel(
-            NotificationService.androidChannelId,
+            androidChannelId,
             'Booking updates',
             description: 'Bookings, reminders and messages from your physio',
             importance: Importance.max,
@@ -176,7 +179,7 @@ class PushNotificationService {
       body,
       const NotificationDetails(
         android: AndroidNotificationDetails(
-          NotificationService.androidChannelId,
+          androidChannelId,
           'Booking updates',
           channelDescription:
               'Bookings, reminders and messages from your physio',

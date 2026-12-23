@@ -260,23 +260,18 @@ class BookingHistoryController extends GetxController {
         doctor.name ?? 'your doctor',
         appointmentDetails,
       );
-      final doctorUserId = doctor.userId ?? 0;
-      final patientUserId = bookingModel.userId;
-
-      if (patientUserId > 0) {
-        await supabaseController.sentNotification(
-          patientUserId,
-          notification.$1,
-          notification.$2,
-        );
-      }
-      if (doctorUserId > 0) {
-        await supabaseController.sentNotification(
-          doctorUserId,
-          notification.$1,
-          notification.$3,
-        );
-      }
+      await supabaseController.sendBookingPush(
+        bookingId: bookingModel.id,
+        toDoctor: false,
+        title: notification.$1,
+        body: notification.$2,
+      );
+      await supabaseController.sendBookingPush(
+        bookingId: bookingModel.id,
+        toDoctor: true,
+        title: notification.$1,
+        body: notification.$3,
+      );
     }
   }
 
@@ -457,7 +452,6 @@ class BookingHistoryController extends GetxController {
     if (isAdmin.value) return;
     final appointment = selectedAppointment.value;
     if (appointment == null) return;
-    final userId = appointment.userId;
     final doctor = appointment.safeDoctor();
     final patient = appointment.safePatient();
     final timeSlot = appointment.safeTimeslot();
@@ -467,22 +461,17 @@ class BookingHistoryController extends GetxController {
         : DateFormat('MMM d, yyyy').format(parsedDate);
 
     if (isDoctorTypeUser(userModelSupabase) == false) {
-      // Push goes to the doctor's user id. bookings.doctorId already holds
-      // doctor.userId; the snapshot's userId is preferred when present.
-      final snapshotDoctorUserId = doctor.userId ?? 0;
-      final doctorUserId = snapshotDoctorUserId > 0
-          ? snapshotDoctorUserId
-          : appointment.doctorId;
       final patientLabel = (patient.name ?? '').trim().isNotEmpty
           ? patient.name!.trim()
           : 'A patient';
       final slotLabel = timeSlot.time.trim().isNotEmpty
           ? timeSlot.time.trim()
           : 'the scheduled time';
-      await supabaseController.sentNotification(
-        doctorUserId,
-        'Patient callback request',
-        '$patientLabel has requested a callback about their '
+      await supabaseController.sendBookingPush(
+        bookingId: appointment.id,
+        toDoctor: true,
+        title: 'Patient callback request',
+        body: '$patientLabel has requested a callback about their '
             'appointment scheduled for $appointmentDate at $slotLabel.',
       );
     } else {
@@ -493,10 +482,11 @@ class BookingHistoryController extends GetxController {
       final slotLabel = timeSlot.time.trim().isNotEmpty
           ? timeSlot.time.trim()
           : 'the scheduled time';
-      await supabaseController.sentNotification(
-        userId,
-        isOnline ? 'Join your online session' : 'Appointment reminder',
-        isOnline
+      await supabaseController.sendBookingPush(
+        bookingId: appointment.id,
+        toDoctor: false,
+        title: isOnline ? 'Join your online session' : 'Appointment reminder',
+        body: isOnline
             ? 'Your online session with $doctorLabel is on '
                   '$appointmentDate at $slotLabel. '
                   'Open PhysioConnect and tap Join Google Meet.'

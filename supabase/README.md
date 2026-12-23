@@ -48,6 +48,21 @@ To switch it on:
 
 Files are kept after a decision (they are the record of what was checked). Admins open them through short download links; don't paste those links anywhere else.
 
+## Push notifications
+
+The app calls the edge function `send-booking-push` with a booking id and the side to notify. The function checks the caller's Firebase login, allows only that booking's patient, its doctor or an admin, looks up the devices and sends. The app holds no Google token and doesn't read other users' push tokens.
+
+To switch it on, in this order (each step is safe for app versions already installed):
+
+1. In Google Cloud (project `physio-connect-app`), create a service account with the single role **Firebase Cloud Messaging API Admin** and download a JSON key. Never commit it.
+2. Save it as a secret, then delete the file: `supabase secrets set FCM_SERVICE_ACCOUNT_JSON="$(cat key.json)"`.
+3. Deploy the functions: `supabase functions deploy send-booking-push` and `supabase functions deploy doctor-application` (it now shares its login check with the new function, in `functions/_shared/`).
+4. Deploy the Firebase function: `firebase deploy --only functions:getFcmToken`. Then trigger a push from an installed 2.0.0 app. If it doesn't arrive, look at `firebase functions:log`.
+5. Release the website and the Android app, and check that a real push arrives on both.
+6. When Play Console shows (almost) nobody on 2.0.0 (13) or older, delete `getFcmToken`: `firebase functions:delete getFcmToken`, and remove it from `functions/index.js`. Older versions then stop sending pushes; everything else in them keeps working.
+
+`scripts/deploy_all.sh` does steps 3 to 5 in one go, so do steps 1 and 2 before running it. Without the secret, bookings still work but no push is sent.
+
 ## 5-doctor soft launch
 
 Ops pack:

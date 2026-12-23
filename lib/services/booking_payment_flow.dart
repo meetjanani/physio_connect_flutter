@@ -319,14 +319,11 @@ class BookingPaymentFlow {
     if (bookings.isEmpty) return;
     try {
       final booking = bookings.first;
-      var doctorUserId = booking.doctorId;
       var patientName = 'A patient';
       var sessionName = 'a session';
       var whenLabel = booking.bookingDate;
       var slotTime = '';
       try {
-        final doctorUser = booking.aDoctor().userId ?? 0;
-        if (doctorUser > 0) doctorUserId = doctorUser;
         patientName = booking.aPatient().name ?? patientName;
         sessionName = booking.aSessionType().name;
         slotTime = booking.aTimeslot().time;
@@ -335,17 +332,17 @@ class BookingPaymentFlow {
           whenLabel = DateFormat('MMM d, yyyy').format(parsed);
         }
       } catch (_) {}
-      if (doctorUserId <= 0) return;
 
       final extra = bookings.length > 1
           ? '${bookings.length} sessions starting $whenLabel'
           : whenLabel;
       final timePart = slotTime.isEmpty ? '' : ' at $slotTime';
       final online = booking.isOnlineSession;
-      await _supabase.sentNotification(
-        doctorUserId,
-        'Booking confirmed',
-        online
+      await _supabase.sendBookingPush(
+        bookingId: booking.id,
+        toDoctor: true,
+        title: 'Booking confirmed',
+        body: online
             ? '$patientName booked an online $sessionName for $extra$timePart. Join from PhysioConnect.'
             : '$patientName booked $sessionName for $extra$timePart.',
       );
