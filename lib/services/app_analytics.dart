@@ -2,6 +2,8 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 
+import '../config/app_env.dart';
+
 /// Thin wrapper so product funnels stay in one place.
 class AppAnalytics {
   AppAnalytics._();
@@ -22,6 +24,8 @@ class AppAnalytics {
   }
 
   Future<void> logEvent(String name, [Map<String, Object>? params]) async {
+    // Local test bookings must not count in the real product analytics.
+    if (AppEnv.isLocal) return;
     await _analytics.logEvent(name: name, parameters: params);
   }
 

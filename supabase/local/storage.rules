@@ -1,0 +1,32 @@
+// Firebase Storage rules for the LOCAL Storage emulator only. Never deployed:
+// firebase.json has no storage section, production rules live in the Firebase
+// Console.
+//
+// Doctor_Applications matches firebase/storage.rules.snippet. Keep both the
+// same, so a rules mistake shows up locally.
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isApplicationAdmin() {
+      return request.auth != null
+        && request.auth.token.phone_number in ['+919999000001'];
+    }
+
+    match /Doctor_Applications/{uid}/{fileName} {
+      allow read: if request.auth != null
+        && (request.auth.uid == uid || isApplicationAdmin());
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)|application/pdf');
+      allow delete: if false;
+    }
+
+    // Doctor photos: public to read, written by the admin onboarding screen.
+    match /Doctor_Profile_Photos/{fileName} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+  }
+}

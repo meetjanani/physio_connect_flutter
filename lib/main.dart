@@ -2,12 +2,14 @@ import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:get/get.dart';
 import 'package:physio_connect/base_code/base_binding.dart';
+import 'package:physio_connect/config/app_env.dart';
 import 'package:physio_connect/firebase_web_options.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/services/push/push_notification_service.dart';
@@ -33,16 +35,21 @@ Future<void> main() async {
   // Android/iOS read google-services.json / GoogleService-Info.plist;
   // the web build needs its options passed explicitly.
   await Firebase.initializeApp(options: kIsWeb ? firebaseWebOptions : null);
-  await FirebaseAppCheck.instance.activate(
-    providerWeb: ReCaptchaV3Provider(
-      // '6LdG3acrAAAAALq9f54S9uWGrRZPyqVFVQCH0onf',
-      '6LdG3acrAAAAAH_QL4vEhTZ_zqs2ZZ0vgqNlnLIx',
-    ),
-    // Debug provider only for local builds; Play Integrity for release.
-    providerAndroid: kDebugMode
-        ? const AndroidDebugProvider()
-        : const AndroidPlayIntegrityProvider(),
-  );
+  if (AppEnv.isLocal) {
+    // The emulators don't check App Check tokens.
+    await _useFirebaseEmulators();
+  } else {
+    await FirebaseAppCheck.instance.activate(
+      providerWeb: ReCaptchaV3Provider(
+        // '6LdG3acrAAAAALq9f54S9uWGrRZPyqVFVQCH0onf',
+        '6LdG3acrAAAAAH_QL4vEhTZ_zqs2ZZ0vgqNlnLIx',
+      ),
+      // Debug provider only for local builds; Play Integrity for release.
+      providerAndroid: kDebugMode
+          ? const AndroidDebugProvider()
+          : const AndroidPlayIntegrityProvider(),
+    );
+  }
   if (kIsWeb) {
     // The browser restores the signed-in user asynchronously. Wait for it so
     // a refresh or deep link to a protected page doesn't bounce to login.
@@ -65,9 +72,8 @@ Future<void> main() async {
     // (Play "Minimum Scope Location" policy).
   }
   await Supabase.initialize(
-    url: 'https://cjnxrkzrmeetzragwrlm.supabase.co',
-    anonKey:
-        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqbnhya3pybWVldHpyYWd3cmxtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTUyNTc3NjAsImV4cCI6MjA3MDgzMzc2MH0.5lPvv9Hj60NMvPE6IrI6hw6ZhrzqjeV6KUp65tHDJmo',
+    url: AppEnv.supabaseUrl,
+    anonKey: AppEnv.supabaseAnonKey,
   );
 
   try {
@@ -84,6 +90,24 @@ Future<void> main() async {
 
   //await FirebaseApi().initNotification();
   runApp(const MyApp());
+}
+
+/// Sends sign-in and file uploads to the emulators that
+/// `scripts/local_dev.sh up` starts, never to the real Firebase project.
+Future<void> _useFirebaseEmulators() async {
+  // FlutterFire rewrites 127.0.0.1 to 10.0.2.2 on Android. Keep 127.0.0.1:
+  // `scripts/local_dev.sh run` forwards it with `adb reverse`, which also
+  // works for a phone on USB.
+  await FirebaseAuth.instance.useAuthEmulator(
+    AppEnv.firebaseEmulatorHost,
+    AppEnv.firebaseAuthEmulatorPort,
+    automaticHostMapping: false,
+  );
+  await FirebaseStorage.instance.useStorageEmulator(
+    AppEnv.firebaseEmulatorHost,
+    AppEnv.firebaseStorageEmulatorPort,
+    automaticHostMapping: false,
+  );
 }
 
 // Background FCM handler must be a top-level function.

@@ -4,6 +4,8 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../../config/app_env.dart';
+
 /// Outcome of one FCM send.
 enum PushSendResult {
   sent,
@@ -112,6 +114,11 @@ class NotificationService {
   }) async {
     if (deviceToken.trim().isEmpty || deviceToken == 'null') {
       return PushSendResult.invalidToken;
+    }
+    if (AppEnv.isLocal) {
+      // Sending goes through the real Firebase project; local runs only log.
+      debugPrint('Local run, push not sent: $title / $messageBody ($link)');
+      return PushSendResult.sent;
     }
     try {
       final url = Uri.parse(

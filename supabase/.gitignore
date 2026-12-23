@@ -1,0 +1,6 @@
+# Supabase CLI
+.branches
+.temp
+
+# Local function secrets (written by scripts/local_dev.sh)
+.env.local

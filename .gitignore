@@ -53,3 +53,6 @@ supabase/.temp/
 
 # Database backups (personal data, never commit)
 backups/
+
+# Local backend settings for the app (written by scripts/local_dev.sh)
+secrets.local.json

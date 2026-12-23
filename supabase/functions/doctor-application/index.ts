@@ -165,6 +165,8 @@ interface Caller {
 
 async function verifyCaller(token: string | null): Promise<Caller> {
   if (!token) throw new HttpError(401, "Sign in with your mobile number first");
+  const emulator = authEmulatorHost();
+  if (emulator) return await verifyEmulatorCaller(emulator, token);
   try {
     const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
       issuer: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
@@ -180,6 +182,42 @@ async function verifyCaller(token: string | null): Promise<Caller> {
     if (error instanceof HttpError) throw error;
     throw new HttpError(401, "Your login has expired. Verify your number again.");
   }
+}
+
+/**
+ * host:port of the Firebase Auth emulator in local development
+ * (scripts/local_dev.sh sets it), else null. Ignored on a hosted project,
+ * whose SUPABASE_URL is always https: emulator tokens are unsigned.
+ */
+function authEmulatorHost(): string | null {
+  const host = Deno.env.get("FIREBASE_AUTH_EMULATOR_HOST")?.trim();
+  if (!host) return null;
+  return (Deno.env.get("SUPABASE_URL") ?? "https:").startsWith("https:")
+    ? null
+    : host;
+}
+
+/** Local development only: the emulator itself says who the token is for. */
+async function verifyEmulatorCaller(
+  host: string,
+  token: string,
+): Promise<Caller> {
+  const res = await fetch(
+    `http://${host}/identitytoolkit.googleapis.com/v1/accounts:lookup?key=local-dev`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken: token }),
+    },
+  );
+  const user = (await res.json().catch(() => null))?.users?.[0];
+  if (!res.ok || !user?.localId) {
+    throw new HttpError(401, "Your login has expired. Verify your number again.");
+  }
+  if (!user.phoneNumber) {
+    throw new HttpError(401, "This login has no verified mobile number");
+  }
+  return { uid: String(user.localId), phone: String(user.phoneNumber) };
 }
 
 function serviceClient(): SupabaseClient {
