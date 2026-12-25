@@ -13,7 +13,7 @@ scripts/local_dev.sh otp                   # sign-in codes (no SMS is sent)
 
 - `reset` rebuilds the database from `supabase/migrations/` plus `supabase/local/seed_dummy.sql`; `status` / `down` as named.
 - Plain `flutter run` (no `--dart-define-from-file=secrets.local.json`) talks to **production**. In VS Code / Cursor pick
-  **PhysioConnect [Local]**. For Android from an editor, run `scripts/local_dev.sh run` once per device start, or
+  **PhysioConnect [Local]**, in Android Studio **local_main**. For Android from an editor, run `scripts/local_dev.sh run` once per device start, or
   `adb reverse` ports 55321, 9199 and 9198, so the device reaches this machine.
 - Test logins (dummy, local only): patients `9000000001` (has bookings), `9000000002`, `9000000003`; doctors `9000000011`,
   `9000000012`, `9000000013`; admin `9999000001`. Any other number signs up as a new patient.

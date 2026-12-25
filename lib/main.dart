@@ -10,6 +10,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:get/get.dart';
 import 'package:physio_connect/base_code/base_binding.dart';
 import 'package:physio_connect/config/app_env.dart';
+import 'package:physio_connect/config/web_auth_emulator.dart';
 import 'package:physio_connect/firebase_web_options.dart';
 import 'package:physio_connect/route/route_module.dart';
 import 'package:physio_connect/services/push/push_notification_service.dart';
@@ -34,6 +35,12 @@ Future<void> main() async {
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   // Android/iOS read google-services.json / GoogleService-Info.plist;
   // the web build needs its options passed explicitly.
+  if (AppEnv.isLocal) {
+    presetWebAuthEmulator(
+      AppEnv.firebaseEmulatorHost,
+      AppEnv.firebaseAuthEmulatorPort,
+    );
+  }
   await Firebase.initializeApp(options: kIsWeb ? firebaseWebOptions : null);
   if (AppEnv.isLocal) {
     // The emulators don't check App Check tokens.
